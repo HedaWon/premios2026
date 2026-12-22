@@ -436,6 +436,24 @@
                         <input id="edSub" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                     </div>
                 </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Icono de la Gala (cabecera TV)</label>
+                        <div class="flex items-center gap-2">
+                            <div id="edGalaIconPreview" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 to-yellow-600 text-slate-950 font-black flex items-center justify-center text-xl shrink-0 overflow-hidden">★</div>
+                            <select id="edGalaIcon" title="Elegir icono de la gala" class="px-2.5 py-2 rounded-xl bg-black/60 border border-white/15 text-lg cursor-pointer"></select>
+                            <label title="Subir imagen para el icono de la gala" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1">
+                                🖼️ Imagen
+                                <input id="edGalaIconFile" type="file" accept="image/*" class="hidden" />
+                            </label>
+                            <button type="button" id="btnClearGalaIcon" title="Quitar imagen" class="hidden px-2.5 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="edItemLabel" class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Cómo llamar a las preguntas</label>
+                        <input id="edItemLabel" type="text" placeholder="Ej. Categoría, Premio, Pregunta..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                    </div>
+                </div>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <div>
@@ -458,7 +476,7 @@
                 </div>
                 <div class="space-y-3 pt-2 border-t border-white/10">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Preguntas por Sección</h3>
+                        <h3 id="edCategoriesHeading" class="text-xs font-bold uppercase tracking-wider text-amber-200">Preguntas por Sección</h3>
                         <button type="button" id="btnAddCat" class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-xs font-bold text-amber-200 cursor-pointer">+ Añadir pregunta</button>
                     </div>
                     <div id="edCategories" class="space-y-4"></div>
@@ -607,6 +625,9 @@
         const DEFAULT_CONFIG = {
             title: "Gala de Premios del Año",
             subtitle: "Edición Especial Carla & Joan • En Directo",
+            galaIcon: "★",
+            galaIconImage: "",
+            itemLabel: "Categoría",
             friends: ["Carla", "Joan"],
             sections: [
                 { id: "sec_1", name: "Previa · Calentamiento" },
@@ -885,6 +906,19 @@
                     }, 340);
                 }
             }
+        }
+        function getItemLabel(plural = false, cfg = galaConfig) {
+            const base = String(cfg?.itemLabel || '').trim() || 'Categoría';
+            if (!plural) return base;
+            const lower = base.toLowerCase();
+            if (lower.endsWith('s')) return base;
+            return /[aeiouáéíóú]$/i.test(lower) ? `${base}s` : `${base}es`;
+        }
+        function galaLogoHTML(cfg = galaConfig) {
+            if (cfg && cfg.galaIconImage) {
+                return `<img src="${cfg.galaIconImage}" alt="Logo" class="w-full h-full object-cover" />`;
+            }
+            return esc(cfg?.galaIcon || '★');
         }
         function catIconHTML(cat, sizePx = 56, extraClass = '') {
             if (cat && cat.iconImage) {
@@ -1546,10 +1580,10 @@
 
                     <header class="flex items-center justify-between z-20 gap-3 flex-wrap">
                         <div class="flex items-center gap-3 min-w-0">
-                            <button type="button" data-action="go-mode" data-mode="landing" title="Volver al inicio" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 to-yellow-600 text-slate-950 font-black flex items-center justify-center text-xl shrink-0 cursor-pointer">★</button>
+                            <button type="button" data-action="go-mode" data-mode="landing" title="Volver al inicio" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 to-yellow-600 text-slate-950 font-black flex items-center justify-center text-xl shrink-0 overflow-hidden cursor-pointer">${galaLogoHTML()}</button>
                             <div class="truncate">
                                 <div class="font-bold text-amber-200 text-sm sm:text-base truncate">${esc(galaConfig.title)}</div>
-                                <div id="tvCounter" class="text-xs text-slate-400">Inicio</div>
+                                <div id="tvCounter" class="text-xs text-slate-400">1 / ${slides.length}</div>
                             </div>
                         </div>
 
@@ -1594,7 +1628,7 @@
             const prevBtn = document.getElementById('tvPrevBtn');
             const nextBtn = document.getElementById('tvNextBtn');
 
-            if (counterEl) counterEl.textContent = `Diapositiva ${currentSlide + 1} / ${slides.length}`;
+            if (counterEl) counterEl.textContent = `${currentSlide + 1} / ${slides.length}`;
             const pct = slides.length > 1 ? (currentSlide / (slides.length - 1)) * 100 : 100;
             if (progEl) progEl.style.width = pct + '%';
             if (prevBtn) prevBtn.disabled = currentSlide === 0;
@@ -1645,6 +1679,10 @@
                 `;
             } else if (slide.type === 'cat-intro') {
                 const cat = galaConfig.categories[slide.catIdx];
+                const secId = cat.sectionId || getCatSection(cat);
+                const secCats = galaConfig.categories.filter(c => (c.sectionId || getCatSection(c)) === secId);
+                const posInSec = Math.max(1, secCats.findIndex(c => c.id === cat.id) + 1);
+                const totalInSec = Math.max(1, secCats.length);
                 const isLiveCat = (cat.mode || 'previa') === 'vivo';
                 const isThisOpen = liveState.activeCatId === cat.id;
                 const votedCount = getCategoryVotersCount(cat.id);
@@ -1658,7 +1696,7 @@
                                 ${esc(getCatSection(cat))}
                             </span>
                             <span class="inline-block px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-widest">
-                                Categoría ${slide.catIdx + 1} de ${galaConfig.categories.length}
+                                ${posInSec} / ${totalInSec}
                             </span>
                             <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLiveCat ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">
                                 ${isLiveCat ? '🔴 Votación en Vivo' : '📋 Votación Previa'}
@@ -1935,7 +1973,7 @@
                 <div class="w-full max-w-[94vw] xl:max-w-7xl space-y-5 animate-in px-2">
                     <div class="text-center">
                         <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-200 text-xs font-bold uppercase tracking-widest mb-2">
-                            Tras la categoría ${upToIdx + 1} de ${galaConfig.categories.length}
+                            Tras ${esc(getItemLabel(false).toLowerCase())} ${upToIdx + 1} de ${galaConfig.categories.length}
                         </span>
                         <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">Clasificación Global</h2>
                         <p class="text-xs sm:text-sm text-slate-400 mt-1">Cuenta por victorias globales (cada premio ganado = 1 🏆)</p>
@@ -2411,10 +2449,57 @@
             ensureSections(editorDraft);
             document.getElementById('edTitle').value = editorDraft.title;
             document.getElementById('edSub').value = editorDraft.subtitle;
+            document.getElementById('edItemLabel').value = editorDraft.itemLabel || 'Categoría';
+            renderEdGalaIcon();
+            updateEdItemLabels();
             renderEdFriends();
             renderEdSections();
             renderEdCats();
             openModal('editorModal');
+        }
+        function renderEdGalaIcon() {
+            if (!editorDraft) return;
+            const prev = document.getElementById('edGalaIconPreview');
+            const sel = document.getElementById('edGalaIcon');
+            const clr = document.getElementById('btnClearGalaIcon');
+            if (prev) prev.innerHTML = galaLogoHTML(editorDraft);
+            if (sel) {
+                const presets = ['★', ...ICON_PRESETS];
+                const cur = editorDraft.galaIcon || '★';
+                const opts = presets.includes(cur) ? presets : [cur, ...presets];
+                sel.innerHTML = opts.map(em => `<option value="${esc(em)}" ${cur === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
+            }
+            if (clr) clr.classList.toggle('hidden', !editorDraft.galaIconImage);
+        }
+        function updateEdItemLabels() {
+            if (!editorDraft) return;
+            const sing = getItemLabel(false, editorDraft);
+            const plur = getItemLabel(true, editorDraft);
+            const h = document.getElementById('edCategoriesHeading');
+            const addBtn = document.getElementById('btnAddCat');
+            if (h) h.textContent = `${plur} por Sección`;
+            if (addBtn) addBtn.textContent = `+ Añadir ${sing.toLowerCase()}`;
+        }
+        function handleGalaIconUpload(file) {
+            if (!file || !editorDraft) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const size = 128;
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const side = Math.min(img.width, img.height);
+                    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+                    editorDraft.galaIconImage = canvas.toDataURL('image/jpeg', 0.8);
+                    renderEdGalaIcon();
+                    showToast("Icono de la gala actualizado");
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
         }
         function renderEdFriends() {
             const box = document.getElementById('edFriendsList');
@@ -2709,6 +2794,7 @@
             if (!requireAdmin('editor')) return;
             editorDraft.title = document.getElementById('edTitle').value.trim() || DEFAULT_CONFIG.title;
             editorDraft.subtitle = document.getElementById('edSub').value.trim();
+            editorDraft.itemLabel = document.getElementById('edItemLabel')?.value.trim() || 'Categoría';
             const list = (editorDraft.friends || []).map(s => String(s || '').trim()).filter(Boolean);
             const uniqueList = [...new Set(list)];
             if (uniqueList.length) editorDraft.friends = uniqueList;
@@ -3159,6 +3245,35 @@
             document.getElementById('snapBtn')?.addEventListener('click', takePhotoCountdown);
             document.getElementById('boothFileInput')?.addEventListener('change', handlePhotoUpload);
             document.getElementById('btnRemovePhoto')?.addEventListener('click', removeCurrentPhoto);
+            document.getElementById('edGalaIcon')?.addEventListener('change', (e) => {
+                if (!editorDraft) return;
+                editorDraft.galaIcon = e.target.value;
+                editorDraft.galaIconImage = '';
+                renderEdGalaIcon();
+            });
+            document.getElementById('edGalaIconFile')?.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (file) handleGalaIconUpload(file);
+                e.target.value = '';
+            });
+            document.getElementById('btnClearGalaIcon')?.addEventListener('click', () => {
+                if (!editorDraft || !editorDraft.galaIconImage) return;
+                openConfirmDialog({
+                    title: '¿Quitar imagen de la gala?',
+                    message: 'Se quitará la imagen personalizada del icono de la gala.',
+                    subtext: `Volverá a mostrarse el icono ${esc(editorDraft.galaIcon || '★')}.`,
+                    confirmLabel: 'Sí, quitar',
+                    onConfirm: () => {
+                        editorDraft.galaIconImage = '';
+                        renderEdGalaIcon();
+                    }
+                });
+            });
+            document.getElementById('edItemLabel')?.addEventListener('input', (e) => {
+                if (!editorDraft) return;
+                editorDraft.itemLabel = e.target.value;
+                updateEdItemLabels();
+            });
             document.getElementById('btnAddFriend')?.addEventListener('click', () => {
                 if (!editorDraft) return;
                 if (!Array.isArray(editorDraft.friends)) editorDraft.friends = [];
