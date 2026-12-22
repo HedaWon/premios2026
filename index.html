@@ -151,13 +151,13 @@
     <div id="appRoot" class="min-h-screen w-full flex flex-col"></div>
 
     <!-- MODAL: QR Y COMPARTIR POR WHATSAPP -->
-    <div id="qrModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div id="qrModal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="glass rounded-3xl w-full max-w-md p-6 text-center space-y-5 border border-amber-400/30">
             <div class="flex items-center justify-between">
-                <h3 class="font-gala text-2xl font-bold text-gold-gradient">Votar desde el móvil</h3>
+                <h3 id="qrModalTitle" class="font-gala text-2xl font-bold text-gold-gradient">Votar desde el móvil</h3>
                 <button type="button" data-close-modal="qrModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
             </div>
-            <p class="text-sm text-slate-300">Escanea el QR o envía el enlace por WhatsApp para votar en las categorías previas y en vivo.</p>
+            <p id="qrModalDesc" class="text-sm text-slate-300">Escanea el QR o envía el enlace por WhatsApp para votar.</p>
             <div class="bg-white p-4 rounded-2xl inline-flex items-center justify-center mx-auto shadow-xl min-w-[200px] min-h-[200px]">
                 <div id="qrcodeContainer"></div>
             </div>
@@ -274,9 +274,17 @@
                 </div>
             </div>
             <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex flex-wrap items-center justify-between gap-3">
-                <button type="button" id="btnOpenVotesManager" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
-                    🗑️ Gestionar / borrar votos
-                </button>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" data-action="open-qr" data-share="previa" class="px-4 py-2 rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 text-xs font-bold cursor-pointer">
+                        🔗 Link encuesta previa
+                    </button>
+                    <button type="button" data-action="open-anim-preview" class="px-4 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-xs font-bold cursor-pointer">
+                        🎬 Probar animaciones
+                    </button>
+                    <button type="button" id="btnOpenVotesManager" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
+                        🗑️ Gestionar / borrar votos
+                    </button>
+                </div>
                 <div class="flex gap-2">
                     <button type="button" data-close-modal="editorModal" class="px-4 py-2 rounded-xl glass hover:bg-white/10 text-sm cursor-pointer">Cancelar</button>
                     <button type="button" id="btnSaveEditor" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-bold text-sm cursor-pointer">
@@ -284,6 +292,25 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: PROBAR ANIMACIONES -->
+    <div id="animPreviewModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-5">
+        <div class="glass rounded-3xl w-full max-w-[96vw] xl:max-w-6xl max-h-[94vh] flex flex-col overflow-hidden border border-amber-400/30">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-white/10 gap-3 flex-wrap">
+                <div>
+                    <h2 class="font-gala text-2xl font-bold text-gold-gradient">🎬 Probar animaciones</h2>
+                    <p class="text-xs text-slate-400">Elige una pregunta y una animación para ver cómo quedará en la gala.</p>
+                </div>
+                <button type="button" data-close-modal="animPreviewModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div class="px-6 py-3 border-b border-white/10 flex flex-wrap items-center gap-2">
+                <select id="animPreviewCat" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-sm text-white cursor-pointer"></select>
+                <div id="animPreviewButtons" class="flex flex-wrap gap-2"></div>
+                <button type="button" data-action="anim-preview-apply" class="ml-auto px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 text-xs font-extrabold cursor-pointer">✔ Asignar a la pregunta</button>
+            </div>
+            <div id="animPreviewStage" class="flex-1 min-h-[50vh] flex items-center justify-center overflow-hidden p-6"></div>
         </div>
     </div>
 
@@ -429,7 +456,10 @@
         let galaConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
         let allVotes = JSON.parse(JSON.stringify(DEFAULT_VOTES));
         let liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
-        let currentMode = getModeFromUrl(); // 'landing' | 'votar' | 'tv'
+        let currentMode = getModeFromUrl(); // 'landing' | 'previa' | 'vivo' | 'votar' | 'tv'
+        let shareMode = 'vivo'; // 'previa' | 'vivo'
+        let animPreviewState = { catIdx: 0, anim: 'fade-up' };
+        function isVoterMode() { return currentMode === 'votar' || currentMode === 'previa' || currentMode === 'vivo'; }
         let isCloudConnected = false;
         let authReady = false;
         let isAdmin = false;
@@ -457,6 +487,8 @@
                 const p = new URLSearchParams(window.location.search).get('modo');
                 if (p === 'votar') return 'votar';
                 if (p === 'tv') return 'tv';
+                if (p === 'previa') return 'previa';
+                if (p === 'vivo') return 'vivo';
             } catch (_) {}
             return 'landing';
         }
@@ -802,6 +834,9 @@
            ========================================================= */
         function switchMode(mode) {
             if (mode === 'tv' && !requireAdmin('tv')) return;
+            if (mode !== currentMode && (mode === 'previa' || mode === 'vivo' || mode === 'votar')) {
+                voteState = { voterName: '', step: 0, answers: {}, livePick: '' };
+            }
             currentMode = mode;
             try {
                 const url = new URL(window.location.href);
@@ -834,8 +869,8 @@
                             <button type="button" data-action="open-admin-login" data-after="tv" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm cursor-pointer">
                                 Iniciar sesión como Admin
                             </button>
-                            <button type="button" data-action="go-mode" data-mode="votar" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-sm font-semibold text-amber-200 cursor-pointer">
-                                📱 Ir a votar en la gala activa
+                            <button type="button" data-action="go-mode" data-mode="landing" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-sm font-semibold text-amber-200 cursor-pointer">
+                                ← Volver al inicio
                             </button>
                         </div>
                     </div>
@@ -847,7 +882,7 @@
             const root = document.getElementById('appRoot');
             if (!root) return;
             if (currentMode === 'landing') root.innerHTML = renderLanding();
-            else if (currentMode === 'votar') root.innerHTML = renderVoterView();
+            else if (isVoterMode()) root.innerHTML = renderVoterView();
             else if (!canUseAdminTools()) root.innerHTML = renderAdminGate();
             else {
                 root.innerHTML = renderTVShell();
@@ -856,54 +891,53 @@
         }
 
         function renderLanding() {
-            const adminChip = isAdmin
-                ? `
-                    <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
-                        <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
-                            🔓 Admin: ${esc(adminEmail)}
-                        </span>
-                        <button type="button" data-action="open-editor" class="px-3.5 py-1.5 rounded-full glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
-                            ✏️ Gestionar preguntas
-                        </button>
-                        <button type="button" data-action="admin-logout" class="px-3.5 py-1.5 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer">
-                            Cerrar sesión
-                        </button>
-                    </div>
-                `
-                : `
-                    <div class="mt-8">
-                        <button type="button" data-action="open-admin-login" data-after="editor" class="px-4 py-2 rounded-full glass hover:bg-white/15 text-xs font-semibold text-slate-300 hover:text-amber-200 cursor-pointer">
-                            🔐 Acceso Administrador (gestionar preguntas)
-                        </button>
+            const hero = `
+                <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float">🏆</div>
+                <p class="uppercase tracking-[0.28em] text-xs text-amber-300 font-bold mb-2">Gala en Tiempo Real</p>
+                <h1 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient mb-3">${esc(galaConfig.title)}</h1>
+                <p class="text-slate-300 text-base sm:text-lg max-w-3xl mb-10">${esc(galaConfig.subtitle)}</p>
+            `;
+
+            if (!canUseAdminTools()) {
+                return `
+                    <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                        ${hero}
+                        ${!authReady
+                            ? `<p class="text-sm text-slate-400 animate-pulse">Verificando sesión...</p>`
+                            : `<button type="button" data-action="open-admin-login" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl animate-glow cursor-pointer">
+                                    🔐 Entrar como administrador
+                               </button>`
+                        }
                     </div>
                 `;
+            }
+
+            const card = (action, extra, icon, title, desc, cls) => `
+                <button type="button" data-action="${action}" ${extra} class="${cls} p-6 rounded-3xl text-left hover:scale-[1.03] transition cursor-pointer">
+                    <div class="text-4xl mb-3">${icon}</div>
+                    <h2 class="font-gala text-2xl font-bold text-amber-200 mb-1">${title}</h2>
+                    <p class="text-sm text-slate-300">${desc}</p>
+                </button>
+            `;
+
             return `
                 <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
-                    <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float">🏆</div>
-                    <p class="uppercase tracking-[0.28em] text-xs text-amber-300 font-bold mb-2">Gala en Tiempo Real</p>
-                    <h1 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient mb-3">${esc(galaConfig.title)}</h1>
-                    <p class="text-slate-300 text-base sm:text-lg max-w-3xl mb-10">${esc(galaConfig.subtitle)}</p>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 w-full max-w-4xl">
-                        <button type="button" data-action="go-mode" data-mode="votar" class="glass-gold p-7 rounded-3xl text-left hover:scale-[1.03] transition cursor-pointer">
-                            <div class="text-4xl mb-3">📱</div>
-                            <h2 class="font-gala text-2xl font-bold text-amber-200 mb-1">Entrar a votar</h2>
-                            <p class="text-sm text-slate-300">Conéctate gratis sin registro a la gala activa para votar en las previas y en directo.</p>
-                        </button>
-                        <button type="button" data-action="go-mode" data-mode="tv" class="glass p-7 rounded-3xl text-left hover:scale-[1.03] hover:border-amber-400/40 transition cursor-pointer">
-                            <div class="flex items-center justify-between mb-3">
-                                <span class="text-4xl">📺</span>
-                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${isAdmin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-amber-400/15 text-amber-200 border border-amber-400/30'}">${isAdmin ? '🔓 Admin' : '🔒 Admin'}</span>
-                            </div>
-                            <h2 class="font-gala text-2xl font-bold text-white mb-1">Presentación TV (16:9)</h2>
-                            <p class="text-sm text-slate-300">Abre votaciones en vivo, gestiona preguntas, muestra gráficos SVG y podio final.</p>
-                        </button>
+                    ${hero}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 w-full max-w-[94vw] xl:max-w-7xl">
+                        ${card('go-mode', 'data-mode="previa"', '📋', 'Votar previa', 'Prueba la encuesta previa tal y como la verán los invitados.', 'glass')}
+                        ${card('go-mode', 'data-mode="vivo"', '🔴', 'Votar en vivo', 'Prueba el móvil en directo: espera a que se active cada pregunta en la presentación.', 'glass')}
+                        ${card('go-mode', 'data-mode="tv"', '📺', 'Iniciar Gala', 'Presentación 16:9 con QR para votaciones en vivo, gráficos y podio.', 'glass-gold')}
+                        ${card('go-editor', '', '✏️', 'Editar Gala', 'Participantes, secciones, preguntas, link de encuesta previa y prueba de animaciones.', 'glass')}
                     </div>
-                    ${adminChip}
+                    ${isAdmin ? `
+                        <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
+                            <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">🔓 Admin: ${esc(adminEmail)}</span>
+                            <button type="button" data-action="admin-logout" class="px-3.5 py-1.5 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer">Cerrar sesión</button>
+                        </div>
+                    ` : ''}
                 </div>
             `;
         }
-
         /* =========================================================
            5. MODO VOTACIÓN MÓVIL (?modo=votar)
            ========================================================= */
@@ -918,7 +952,7 @@
             let bodyHTML = '';
 
             // Si hay una pregunta EN VIVO abierta y el usuario ya eligió quién es -> mostrarla al instante
-            if (voteState.voterName && activeLiveCat) {
+            if (voteState.voterName && activeLiveCat && currentMode !== 'previa') {
                 const voterDoc = allVotes.find(v => v.voterName === voteState.voterName);
                 const alreadyAnsweredLive = voterDoc && voterDoc.answers && voterDoc.answers[activeLiveCat.id];
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
@@ -1047,6 +1081,19 @@
                         </div>
                     </div>
                 `;
+            } else if (currentMode === 'previa') {
+                bodyHTML = `
+                    <div class="text-center space-y-6 py-8 animate-in">
+                        <div class="w-20 h-20 rounded-full glass-gold mx-auto flex items-center justify-center text-4xl animate-float">🎉</div>
+                        <h2 class="font-gala text-3xl font-bold text-gold-gradient">¡Gracias por votar!</h2>
+                        <p class="text-slate-300 text-sm">
+                            <strong class="text-amber-200">${esc(voteState.voterName)}</strong>, tus respuestas de la encuesta previa se han guardado. ¡Nos vemos en la gala!
+                        </p>
+                        <button type="button" data-action="reset-vote-flow" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">
+                            Votar como otro participante
+                        </button>
+                    </div>
+                `;
             } else {
                 bodyHTML = `
                     <div class="text-center space-y-6 py-8 animate-in">
@@ -1074,7 +1121,10 @@
                     </div>
                     <header class="flex items-center justify-between mb-5">
                         <span class="font-gala font-bold text-amber-200 text-lg truncate">${esc(galaConfig.title)}</span>
-                        <button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-300 cursor-pointer">Inicio</button>
+                        <span class="flex items-center gap-2 shrink-0">
+                            <span class="text-[11px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider ${currentMode === 'previa' ? 'bg-violet-500/25 text-violet-200 border border-violet-400/40' : 'bg-rose-500/25 text-rose-200 border border-rose-400/40'}">${currentMode === 'previa' ? '📋 Previa' : '🔴 En vivo'}</span>
+                            ${canUseAdminTools() ? `<button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-300 cursor-pointer">Inicio</button>` : ''}
+                        </span>
                     </header>
                     <main class="flex-1 flex flex-col justify-center">${bodyHTML}</main>
                 </div>
@@ -1634,25 +1684,33 @@
             } catch (_) { return true; }
         }
 
-        function buildShareVoteUrl() {
+        function buildShareVoteUrl(mode = shareMode) {
+            const m = mode === 'previa' ? 'previa' : 'vivo';
             const customBase = (galaConfig.customShareBaseUrl || '').trim();
             if (customBase) {
                 try {
                     const u = new URL(customBase);
-                    u.searchParams.set('modo', 'votar');
+                    u.searchParams.set('modo', m);
                     return u.toString();
                 } catch (_) {
-                    return `${customBase}${customBase.includes('?') ? '&' : '?'}modo=votar`;
+                    return `${customBase}${customBase.includes('?') ? '&' : '?'}modo=${m}`;
                 }
             }
             if (!isSandboxedLocation()) {
                 try {
                     const u = new URL(window.location.href);
-                    u.searchParams.set('modo', 'votar');
+                    u.search = '';
+                    u.hash = '';
+                    u.searchParams.set('modo', m);
                     return u.toString();
                 } catch (_) {}
             }
-            return 'https://hedawon.github.io/premios2026/?modo=votar';
+            return `https://hedawon.github.io/premios2026/?modo=${m}`;
+        }
+        function shareMessage(url) {
+            return shareMode === 'previa'
+                ? `¡Ya está abierta la encuesta previa de ${galaConfig.title}! Vota aquí: ${url}`
+                : `¡Empieza ${galaConfig.title}! Entra para votar en directo: ${url}`;
         }
 
         function renderReliableQR(container, text, size = 185) {
@@ -1695,7 +1753,14 @@
             container.appendChild(canvas);
         }
 
-        function openQRModal() {
+        function openQRModal(mode = 'vivo') {
+            shareMode = mode === 'previa' ? 'previa' : 'vivo';
+            const tEl = document.getElementById('qrModalTitle');
+            const dEl = document.getElementById('qrModalDesc');
+            if (tEl) tEl.textContent = shareMode === 'previa' ? '🔗 Link encuesta previa' : '📲 Votación en vivo';
+            if (dEl) dEl.textContent = shareMode === 'previa'
+                ? 'Comparte este enlace para que los invitados respondan de forma anónima las preguntas previas.'
+                : 'Escanea el QR o comparte el enlace para votar en directo cuando se abra cada pregunta en la gala.';
             const voteUrl = buildShareVoteUrl();
             const inp = document.getElementById('shareUrlInput');
             if (inp) inp.value = voteUrl;
@@ -1710,7 +1775,7 @@
             }
             const waLink = document.getElementById('btnShareWa');
             if (waLink) {
-                waLink.href = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${voteUrl}`)}`;
+                waLink.href = `https://wa.me/?text=${encodeURIComponent(shareMessage(voteUrl))}`;
             }
             const container = document.getElementById('qrcodeContainer');
             if (container) renderReliableQR(container, voteUrl, 185);
@@ -1730,10 +1795,71 @@
 
         function shareOnWhatsApp() {
             const url = buildShareVoteUrl();
-            const waHref = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${url}`)}`;
+            const waHref = `https://wa.me/?text=${encodeURIComponent(shareMessage(url))}`;
             const linkEl = document.getElementById('btnShareWa');
             if (linkEl) linkEl.href = waHref;
             window.open(waHref, '_blank', 'noopener,noreferrer');
+        }
+
+        /* Probar animaciones */
+        function openAnimPreview() {
+            const cfg = editorDraft || galaConfig;
+            const sel = document.getElementById('animPreviewCat');
+            if (sel) {
+                sel.innerHTML = cfg.categories.map((c, i) => `<option value="${i}">${esc(getCatSection(c, cfg))} · ${esc(c.title)}</option>`).join('');
+                if (animPreviewState.catIdx >= cfg.categories.length) animPreviewState.catIdx = 0;
+                sel.value = String(animPreviewState.catIdx);
+                sel.onchange = () => {
+                    animPreviewState.catIdx = Number(sel.value);
+                    const c = cfg.categories[animPreviewState.catIdx];
+                    playAnimPreview(c?.animation || 'fade-up');
+                };
+            }
+            const btns = document.getElementById('animPreviewButtons');
+            if (btns) {
+                btns.innerHTML = ANIMATION_OPTIONS.map(o => `<button type="button" data-action="anim-preview-play" data-anim="${o.value}" class="anim-prev-btn px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold cursor-pointer">${o.label}</button>`).join('');
+            }
+            openModal('animPreviewModal');
+            const c = cfg.categories[animPreviewState.catIdx];
+            playAnimPreview(c?.animation || 'fade-up');
+        }
+        function playAnimPreview(anim) {
+            const cfg = editorDraft || galaConfig;
+            const cat = cfg.categories[animPreviewState.catIdx];
+            const stage = document.getElementById('animPreviewStage');
+            if (!stage || !cat) return;
+            animPreviewState.anim = ANIMATION_OPTIONS.some(o => o.value === anim) ? anim : 'fade-up';
+            document.querySelectorAll('.anim-prev-btn').forEach(b => {
+                const on = b.dataset.anim === animPreviewState.anim;
+                b.classList.toggle('glass-gold', on);
+                b.classList.toggle('glass', !on);
+            });
+            const isLive = (cat.mode || 'previa') === 'vivo';
+            stage.innerHTML = '';
+            requestAnimationFrame(() => {
+                stage.innerHTML = `
+                    <div class="text-center w-full max-w-5xl space-y-5 anim-${animPreviewState.anim}">
+                        <div class="flex items-center justify-center gap-2 flex-wrap">
+                            <span class="px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">${esc(getCatSection(cat, cfg))}</span>
+                            <span class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLive ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">${isLive ? '🔴 Votación en Vivo' : '📋 Votación Previa'}</span>
+                        </div>
+                        <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
+                        <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                        <p class="text-lg sm:text-2xl text-slate-300 max-w-3xl mx-auto">${esc(cat.subtitle || '')}</p>
+                        <div class="flex flex-wrap justify-center gap-3 pt-1">
+                            ${cfg.friends.map(f => `<div class="glass px-4 py-3 rounded-2xl flex flex-col items-center gap-2 min-w-[90px]">${avatarHTML(f, 48, getFriendColor(f).main)}<span class="text-sm font-bold">${esc(f)}</span></div>`).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+        function applyAnimPreview() {
+            if (!editorDraft) { showToast("Abre Editar Gala para asignar animaciones"); return; }
+            const cat = editorDraft.categories[animPreviewState.catIdx];
+            if (!cat) return;
+            cat.animation = animPreviewState.anim;
+            renderEdCats();
+            showToast(`Animación asignada a "${cat.title}" (pulsa Guardar cambios)`);
         }
 
         /* Fotomatón */
@@ -2427,7 +2553,7 @@
                         if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
                             renderTVStage();
                         }
-                    } else if (currentMode === 'votar') {
+                    } else if (isVoterMode()) {
                         renderApp();
                     }
                 }, (err) => console.warn("Snapshot votes:", err))
@@ -2515,7 +2641,7 @@
                 if (a === 'go-mode') switchMode(btn.dataset.mode);
                 else if (a === 'tv-next') tvNext();
                 else if (a === 'tv-prev') tvPrev();
-                else if (a === 'open-qr') openQRModal();
+                else if (a === 'open-qr') openQRModal(btn.dataset.share || 'vivo');
                 else if (a === 'open-booth') openPhotobooth();
                 else if (a === 'open-editor') openEditor();
                 else if (a === 'open-admin-login') openAdminLogin(btn.dataset.after || null);
@@ -2524,14 +2650,24 @@
                 else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
                 else if (a === 'close-live') closeLiveVoting(true);
                 else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; renderApp(); }
-                else if (a === 'start-voting') { if (voteState.voterName) { voteState.step = 1; renderApp(); } }
+                else if (a === 'start-voting') {
+                    if (voteState.voterName) {
+                        const nPrev = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa').length;
+                        voteState.step = currentMode === 'vivo' ? nPrev + 1 : 1;
+                        renderApp();
+                    }
+                }
                 else if (a === 'pick-answer') { voteState.answers[btn.dataset.cat] = btn.dataset.name; renderApp(); }
                 else if (a === 'pick-live-answer') { voteState.livePick = btn.dataset.name; renderApp(); }
                 else if (a === 'submit-live-vote') submitLiveVote();
                 else if (a === 'vote-prev') { if (voteState.step > 0) { voteState.step--; renderApp(); } }
                 else if (a === 'vote-next') { voteState.step++; renderApp(); }
                 else if (a === 'submit-previa-votes') submitPreviaVotes();
-                else if (a === 'share-wa') shareOnWhatsApp();
+                else if (a === 'share-wa') { shareMode = currentMode === 'previa' ? 'previa' : 'vivo'; shareOnWhatsApp(); }
+                else if (a === 'open-anim-preview') openAnimPreview();
+                else if (a === 'anim-preview-play') playAnimPreview(btn.dataset.anim);
+                else if (a === 'anim-preview-apply') applyAnimPreview();
+                else if (a === 'go-editor') openEditor();
                 else if (a === 'reset-vote-flow') { voteState = { voterName: '', step: 0, answers: {}, livePick: '' }; renderApp(); }
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
                 else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
@@ -2619,7 +2755,7 @@
                 const inp = document.getElementById('shareUrlInput');
                 if (inp) inp.value = url;
                 const waLink = document.getElementById('btnShareWa');
-                if (waLink) waLink.href = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${url}`)}`;
+                if (waLink) waLink.href = `https://wa.me/?text=${encodeURIComponent(shareMessage(url))}`;
                 const container = document.getElementById('qrcodeContainer');
                 if (container) renderReliableQR(container, url, 185);
                 broadcastSync();
@@ -2668,6 +2804,7 @@
                 if (currentMode !== 'tv' || !canUseAdminTools()) return;
                 if (!document.getElementById('editorModal').classList.contains('hidden') ||
                     !document.getElementById('votesManagerModal').classList.contains('hidden') ||
+                    !document.getElementById('animPreviewModal').classList.contains('hidden') ||
                     !document.getElementById('boothModal').classList.contains('hidden') ||
                     !document.getElementById('qrModal').classList.contains('hidden') ||
                     !document.getElementById('confirmDeleteModal').classList.contains('hidden') ||
