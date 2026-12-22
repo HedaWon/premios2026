@@ -1380,21 +1380,41 @@
             showToast("Votación cerrada. ¡Resultados en pantalla!");
         }
 
+        async function setLiveTimer(timerSeconds) {
+            if (!requireAdmin('tv') || !liveState.activeCatId) return;
+            const sec = Number(timerSeconds) || 0;
+            if (sec <= 0) return;
+            liveState = {
+                ...liveState,
+                timerSeconds: sec,
+                endsAt: Date.now() + sec * 1000
+            };
+            startLiveTimerTicker();
+            broadcastSync();
+            await saveLiveStateRemote();
+            renderTVStage();
+            showToast(`⏱ Temporizador de ${sec}s activado`);
+        }
+
         function startLiveTimerTicker() {
             stopLiveTimerTicker();
-            if (!liveState.endsAt) return;
+            if (!liveState.activeCatId) return;
+            lastTickSec = Math.floor(Date.now() / 1000);
             liveTimerInterval = setInterval(() => {
-                const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
-                document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
-                if (currentMode === 'tv' && rem > 0 && rem <= 5 && rem !== lastTickSec) {
-                    lastTickSec = rem;
+                const nowSec = Math.floor(Date.now() / 1000);
+                if (currentMode === 'tv' && liveState.activeCatId && nowSec !== lastTickSec) {
+                    lastTickSec = nowSec;
                     playSound('tick');
                 }
-                if (rem <= 0) {
-                    lastTickSec = null;
-                    stopLiveTimerTicker();
-                    if (currentMode === 'tv' && liveState.activeCatId) {
-                        closeLiveVoting(true);
+                if (liveState.endsAt) {
+                    const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
+                    document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
+                    if (rem <= 0) {
+                        lastTickSec = null;
+                        stopLiveTimerTicker();
+                        if (currentMode === 'tv' && liveState.activeCatId) {
+                            closeLiveVoting(true);
+                        }
                     }
                 }
             }, 250);
@@ -2129,10 +2149,21 @@
                                     ${isThisOpen && remSec !== null ? `<span class="px-3 py-1 rounded-full bg-rose-500/30 text-rose-200 live-timer-value">${remSec}s</span>` : ''}
                                 </div>
                                 ${isThisOpen ? `
-                                    <div class="flex items-center justify-center gap-3 flex-wrap">
+                                    <div class="flex items-center justify-center gap-2.5 flex-wrap">
                                         <button type="button" data-action="close-live" class="px-6 py-3 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm sm:text-base cursor-pointer">
                                             ⏹ Cerrar y revelar ganador
                                         </button>
+                                        ${remSec === null ? `
+                                            <button type="button" data-action="set-live-timer" data-timer="10" class="px-3.5 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-xs sm:text-sm text-amber-200 cursor-pointer" title="Activar cuenta atrás de 10s">
+                                                ⏱ 10s
+                                            </button>
+                                            <button type="button" data-action="set-live-timer" data-timer="30" class="px-3.5 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-xs sm:text-sm text-amber-200 cursor-pointer" title="Activar cuenta atrás de 30s">
+                                                ⏱ 30s
+                                            </button>
+                                            <button type="button" data-action="set-live-timer" data-timer="60" class="px-3.5 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-xs sm:text-sm text-amber-200 cursor-pointer" title="Activar cuenta atrás de 60s">
+                                                ⏱ 60s
+                                            </button>
+                                        ` : ''}
                                     </div>
                                 ` : `
                                     <div class="flex items-center justify-center gap-2 flex-wrap">
@@ -3587,7 +3618,7 @@
                     if (snap.exists()) {
                         liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
                         saveLocalCache();
-                        if (liveState.endsAt) startLiveTimerTicker(); else stopLiveTimerTicker();
+                        if (liveState.activeCatId) startLiveTimerTicker(); else stopLiveTimerTicker();
                         if (currentMode === 'tv' && canUseAdminTools()) renderTVStage();
                         else renderApp();
                     }
@@ -3707,6 +3738,7 @@
                 else if (a === 'admin-logout') adminLogout();
                 else if (a === 'toggle-fullscreen') toggleFullscreen();
                 else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
+                else if (a === 'set-live-timer') setLiveTimer(Number(btn.dataset.timer || 0));
                 else if (a === 'close-live') closeLiveVoting(true);
                 else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; voteState.conflictName = ''; renderApp(); }
                 else if (a === 'start-voting') startVotingFlow();
