@@ -238,6 +238,34 @@
         </div>
     </div>
 
+    <!-- MODAL: LOGIN ADMIN -->
+    <div id="adminLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <form id="adminLoginForm" class="glass rounded-3xl w-full max-w-md p-6 space-y-5 border border-amber-400/30">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-gala text-2xl font-bold text-gold-gradient">🔐 Acceso Administrador</h3>
+                    <p class="text-xs text-slate-400">Para presentar la gala y gestionar las preguntas.</p>
+                </div>
+                <button type="button" data-close-modal="adminLoginModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label for="adminEmailInput" class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Correo electrónico</label>
+                    <input id="adminEmailInput" type="email" required autocomplete="email" placeholder="admin@ejemplo.com" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                </div>
+                <div>
+                    <label for="adminPasswordInput" class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Contraseña</label>
+                    <input id="adminPasswordInput" type="password" required autocomplete="current-password" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                </div>
+                <p id="adminLoginError" class="text-xs text-rose-300 hidden"></p>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" data-close-modal="adminLoginModal" class="flex-1 px-4 py-2.5 rounded-xl glass hover:bg-white/10 text-sm cursor-pointer">Cancelar</button>
+                <button type="submit" id="btnAdminLoginSubmit" class="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm cursor-pointer">Entrar</button>
+            </div>
+        </form>
+    </div>
+
     <script>
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
@@ -296,8 +324,13 @@
         let liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
         let currentMode = getModeFromUrl(); // 'landing' | 'votar' | 'tv'
         let isCloudConnected = false;
+        let authReady = false;
+        let isAdmin = false;
+        let adminEmail = '';
+        let pendingAdminAction = null; // 'tv' | 'editor' | 'booth' | null
 
-        let fb = { db: null, auth: null, user: null, mod: null };
+        let fb = { db: null, auth: null, user: null, mod: null, authMod: null };
+        let unsubscribeFns = [];
         let slides = [];
         let currentSlide = 0;
         let liveTimerInterval = null;
@@ -469,10 +502,82 @@
                 .sort((a, b) => b.score - a.score || b.wins - a.wins || a.name.localeCompare(b.name));
         }
 
+        function canUseAdminTools() {
+            return !isCloudConnected || isAdmin;
+        }
+
+        function openAdminLogin(afterAction = null) {
+            pendingAdminAction = afterAction;
+            const err = document.getElementById('adminLoginError');
+            if (err) { err.textContent = ''; err.classList.add('hidden'); }
+            openModal('adminLoginModal');
+            setTimeout(() => document.getElementById('adminEmailInput')?.focus(), 50);
+        }
+
+        function requireAdmin(afterAction = null) {
+            if (canUseAdminTools()) return true;
+            openAdminLogin(afterAction);
+            showToast("Inicia sesión como administrador");
+            return false;
+        }
+
+        async function adminLoginSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('adminEmailInput').value.trim();
+            const password = document.getElementById('adminPasswordInput').value;
+            const errEl = document.getElementById('adminLoginError');
+            const submitBtn = document.getElementById('btnAdminLoginSubmit');
+            if (!fb.auth || !fb.authMod) {
+                errEl.textContent = "Firebase aún está cargando. Inténtalo en un segundo.";
+                errEl.classList.remove('hidden');
+                return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Entrando...';
+            errEl.classList.add('hidden');
+            try {
+                await fb.authMod.signInWithEmailAndPassword(fb.auth, email, password);
+                document.getElementById('adminPasswordInput').value = '';
+                closeModal('adminLoginModal');
+                showToast("✅ Sesión de administrador iniciada");
+                const target = pendingAdminAction;
+                pendingAdminAction = null;
+                if (target === 'tv') switchMode('tv');
+                else if (target === 'editor') openEditor();
+                else if (target === 'booth') openPhotobooth();
+            } catch (err) {
+                console.warn("Admin login error:", err);
+                const code = err && err.code;
+                if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+                    errEl.textContent = "Correo o contraseña incorrectos.";
+                } else if (code === 'auth/operation-not-allowed') {
+                    errEl.textContent = "Activa el proveedor Correo/Contraseña en Firebase Authentication.";
+                } else {
+                    errEl.textContent = "No se pudo iniciar sesión. Revisa tus credenciales.";
+                }
+                errEl.classList.remove('hidden');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Entrar';
+            }
+        }
+
+        async function adminLogout() {
+            if (!fb.auth || !fb.authMod) return;
+            try {
+                await fb.authMod.signOut(fb.auth);
+                showToast("Sesión de administrador cerrada");
+                if (currentMode === 'tv') switchMode('landing');
+            } catch (err) {
+                console.warn("Admin logout error:", err);
+            }
+        }
+
         /* =========================================================
            3. CONTROL DE VOTACIÓN EN VIVO (TV -> MÓVILES)
            ========================================================= */
         async function openLiveVoting(catId, timerSeconds = 0) {
+            if (!requireAdmin('tv')) return;
             liveState = {
                 activeCatId: catId,
                 timerSeconds: Number(timerSeconds) || 0,
@@ -486,6 +591,7 @@
         }
 
         async function closeLiveVoting(reveal = true) {
+            if (!requireAdmin('tv')) return;
             const catId = liveState.activeCatId;
             liveState = { activeCatId: null, timerSeconds: 0, endsAt: null };
             stopLiveTimerTicker();
@@ -525,6 +631,7 @@
            4. ENRUTADOR Y VISTA DE INICIO
            ========================================================= */
         function switchMode(mode) {
+            if (mode === 'tv' && !requireAdmin('tv')) return;
             currentMode = mode;
             try {
                 const url = new URL(window.location.href);
@@ -536,11 +643,42 @@
             renderApp();
         }
 
+        function renderAdminGate() {
+            if (!authReady) {
+                return `
+                    <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                        <div class="w-16 h-16 rounded-2xl glass-gold flex items-center justify-center text-3xl mb-4 animate-pulse">🔐</div>
+                        <p class="text-slate-300 text-sm">Verificando sesión...</p>
+                    </div>
+                `;
+            }
+            return `
+                <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                    <div class="glass rounded-3xl p-8 max-w-md w-full space-y-5 border border-amber-400/30">
+                        <div class="text-5xl">🔒</div>
+                        <h1 class="font-gala text-3xl font-bold text-gold-gradient">Zona de Administrador</h1>
+                        <p class="text-sm text-slate-300">
+                            La presentación en TV y el menú para gestionar las preguntas requieren iniciar sesión como administrador.
+                        </p>
+                        <div class="space-y-2.5">
+                            <button type="button" data-action="open-admin-login" data-after="tv" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm cursor-pointer">
+                                Iniciar sesión como Admin
+                            </button>
+                            <button type="button" data-action="go-mode" data-mode="votar" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-sm font-semibold text-amber-200 cursor-pointer">
+                                📱 Ir a votar en la gala activa
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
         function renderApp() {
             const root = document.getElementById('appRoot');
             if (!root) return;
             if (currentMode === 'landing') root.innerHTML = renderLanding();
             else if (currentMode === 'votar') root.innerHTML = renderVoterView();
+            else if (!canUseAdminTools()) root.innerHTML = renderAdminGate();
             else {
                 root.innerHTML = renderTVShell();
                 renderTVStage();
@@ -548,6 +686,27 @@
         }
 
         function renderLanding() {
+            const adminChip = isAdmin
+                ? `
+                    <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
+                        <span class="px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+                            🔓 Admin: ${esc(adminEmail)}
+                        </span>
+                        <button type="button" data-action="open-editor" class="px-3.5 py-1.5 rounded-full glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
+                            ✏️ Gestionar preguntas
+                        </button>
+                        <button type="button" data-action="admin-logout" class="px-3.5 py-1.5 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer">
+                            Cerrar sesión
+                        </button>
+                    </div>
+                `
+                : `
+                    <div class="mt-8">
+                        <button type="button" data-action="open-admin-login" data-after="editor" class="px-4 py-2 rounded-full glass hover:bg-white/15 text-xs font-semibold text-slate-300 hover:text-amber-200 cursor-pointer">
+                            🔐 Acceso Administrador (gestionar preguntas)
+                        </button>
+                    </div>
+                `;
             return `
                 <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
                     <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float">🏆</div>
@@ -558,15 +717,19 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 w-full max-w-2xl">
                         <button type="button" data-action="go-mode" data-mode="votar" class="glass-gold p-7 rounded-3xl text-left hover:scale-[1.03] transition cursor-pointer">
                             <div class="text-4xl mb-3">📱</div>
-                            <h2 class="font-gala text-2xl font-bold text-amber-200 mb-1">Modo Votación Móvil</h2>
-                            <p class="text-sm text-slate-300">Vota las preguntas previas y espera en directo a que se abran las votaciones en vivo.</p>
+                            <h2 class="font-gala text-2xl font-bold text-amber-200 mb-1">Entrar a votar</h2>
+                            <p class="text-sm text-slate-300">Conéctate gratis sin registro a la gala activa para votar en las previas y en directo.</p>
                         </button>
                         <button type="button" data-action="go-mode" data-mode="tv" class="glass p-7 rounded-3xl text-left hover:scale-[1.03] hover:border-amber-400/40 transition cursor-pointer">
-                            <div class="text-4xl mb-3">📺</div>
-                            <h2 class="font-gala text-2xl font-bold text-white mb-1">Modo Gala en TV (16:9)</h2>
-                            <p class="text-sm text-slate-300">Abre votaciones en vivo, muestra gráficos SVG con fotos, clasificación y podio 3D.</p>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-4xl">📺</span>
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${isAdmin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-amber-400/15 text-amber-200 border border-amber-400/30'}">${isAdmin ? '🔓 Admin' : '🔒 Admin'}</span>
+                            </div>
+                            <h2 class="font-gala text-2xl font-bold text-white mb-1">Presentación TV (16:9)</h2>
+                            <p class="text-sm text-slate-300">Abre votaciones en vivo, gestiona preguntas, muestra gráficos SVG y podio final.</p>
                         </button>
                     </div>
+                    ${adminChip}
                 </div>
             `;
         }
@@ -822,6 +985,7 @@
                             <button type="button" data-action="open-booth" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">📸 Fotomatón</button>
                             <button type="button" data-action="open-editor" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">✏️ Editar</button>
                             <button type="button" data-action="toggle-fullscreen" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Pantalla completa (F)">⛶</button>
+                            ${isAdmin ? `<button type="button" data-action="admin-logout" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer" title="Cerrar sesión (${esc(adminEmail)})">Salir</button>` : ''}
                         </div>
                     </header>
 
@@ -1355,6 +1519,7 @@
 
         /* Fotomatón */
         function openPhotobooth() {
+            if (!requireAdmin('booth')) return;
             if (!activeBoothFriend || !galaConfig.friends.includes(activeBoothFriend)) activeBoothFriend = galaConfig.friends[0];
             renderBoothPeople();
             selectBoothPerson(activeBoothFriend);
@@ -1488,6 +1653,7 @@
 
         /* Editor */
         function openEditor() {
+            if (!requireAdmin('editor')) return;
             editorDraft = JSON.parse(JSON.stringify(galaConfig));
             document.getElementById('edTitle').value = editorDraft.title;
             document.getElementById('edSub').value = editorDraft.subtitle;
@@ -1514,6 +1680,7 @@
             `).join('');
         }
         async function saveEditor() {
+            if (!requireAdmin('editor')) return;
             editorDraft.title = document.getElementById('edTitle').value.trim() || DEFAULT_CONFIG.title;
             editorDraft.subtitle = document.getElementById('edSub').value.trim();
             const list = document.getElementById('edFriends').value.split(',').map(s => s.trim()).filter(Boolean);
@@ -1528,6 +1695,7 @@
             showToast("Cambios guardados");
         }
         async function resetVotesOnly() {
+            if (!requireAdmin('editor')) return;
             allVotes = [];
             liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
             broadcastSync();
@@ -1545,27 +1713,87 @@
             renderApp();
         }
         async function saveConfigRemote() {
-            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod) return;
+            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod || !isAdmin) return;
             try {
                 await fb.mod.setDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_config', 'main'), galaConfig);
-            } catch (e) { console.warn("Firebase config save error:", e); }
+            } catch (e) {
+                console.warn("Firebase config save error:", e);
+                showToast("Error al guardar en Firebase (revisa permisos de admin)");
+            }
         }
         async function saveLiveStateRemote() {
-            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod) return;
+            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod || !isAdmin) return;
             try {
                 await fb.mod.setDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), liveState);
-            } catch (e) { console.warn("Firebase live state save error:", e); }
+            } catch (e) {
+                console.warn("Firebase live state save error:", e);
+                showToast("Error al actualizar estado en vivo en Firebase");
+            }
+        }
+
+        function clearFirestoreListeners() {
+            unsubscribeFns.forEach(fn => { try { fn(); } catch (_) {} });
+            unsubscribeFns = [];
+        }
+
+        function subscribeFirestore(fsMod) {
+            clearFirestoreListeners();
+
+            unsubscribeFns.push(
+                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_config', 'main'), (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        galaConfig = { ...DEFAULT_CONFIG, ...data };
+                        saveLocalCache();
+                        buildSlides();
+                        renderApp();
+                    }
+                }, (err) => console.warn("Snapshot config:", err))
+            );
+
+            unsubscribeFns.push(
+                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), (snap) => {
+                    if (snap.exists()) {
+                        liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
+                        saveLocalCache();
+                        if (liveState.endsAt) startLiveTimerTicker(); else stopLiveTimerTicker();
+                        if (currentMode === 'tv' && canUseAdminTools()) renderTVStage();
+                        else renderApp();
+                    }
+                }, (err) => console.warn("Snapshot live:", err))
+            );
+
+            unsubscribeFns.push(
+                fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
+                    const list = [];
+                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    allVotes = list;
+                    saveLocalCache();
+                    if (currentMode === 'tv' && canUseAdminTools()) {
+                        updateLiveBadgeOnly();
+                        const sl = slides[currentSlide];
+                        if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                            renderTVStage();
+                        }
+                    } else if (currentMode === 'votar') {
+                        renderApp();
+                    }
+                }, (err) => console.warn("Snapshot votes:", err))
+            );
         }
 
         /* =========================================================
-           8. CONEXIÓN FIREBASE NO BLOQUEANTE
+           8. CONEXIÓN FIREBASE NO BLOQUEANTE (ADMIN + ANÓNIMOS)
            ========================================================= */
         async function initFirebaseBackground() {
             try {
                 const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
                     ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
                     : DEFAULT_FIREBASE_CONFIG;
-                if (!firebaseConfig || !firebaseConfig.projectId) return;
+                if (!firebaseConfig || !firebaseConfig.projectId) {
+                    authReady = true;
+                    return;
+                }
 
                 const [appMod, authMod, fsMod] = await Promise.all([
                     import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
@@ -1577,55 +1805,42 @@
                 fb.auth = authMod.getAuth(app);
                 fb.db = fsMod.getFirestore(app);
                 fb.mod = fsMod;
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await authMod.signInWithCustomToken(fb.auth, __initial_auth_token);
-                } else {
-                    await authMod.signInAnonymously(fb.auth);
-                }
-                fb.user = fb.auth.currentUser;
-                if (!fb.user) return;
+                fb.authMod = authMod;
                 isCloudConnected = true;
-                console.info("Firebase conectado:", firebaseConfig.projectId, "appId:", appId);
 
-                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_config', 'main'), (snap) => {
-                    if (snap.exists()) {
-                        const data = snap.data();
-                        galaConfig = { ...DEFAULT_CONFIG, ...data };
-                        saveLocalCache();
-                        buildSlides();
-                        renderApp();
-                    }
-                }, (err) => console.warn("Snapshot config:", err));
-
-                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), (snap) => {
-                    if (snap.exists()) {
-                        liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
-                        saveLocalCache();
-                        if (liveState.endsAt) startLiveTimerTicker(); else stopLiveTimerTicker();
-                        if (currentMode === 'tv') renderTVStage();
-                        else renderApp();
-                    }
-                }, (err) => console.warn("Snapshot live:", err));
-
-                fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
-                    const list = [];
-                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-                    allVotes = list;
-                    saveLocalCache();
-                    if (currentMode === 'tv') {
-                        updateLiveBadgeOnly();
-                        const sl = slides[currentSlide];
-                        if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
-                            renderTVStage();
+                authMod.onAuthStateChanged(fb.auth, async (user) => {
+                    if (!user) {
+                        isAdmin = false;
+                        adminEmail = '';
+                        fb.user = null;
+                        clearFirestoreListeners();
+                        try {
+                            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                                await authMod.signInWithCustomToken(fb.auth, __initial_auth_token);
+                            } else {
+                                await authMod.signInAnonymously(fb.auth);
+                            }
+                        } catch (err) {
+                            console.warn("Anonymous sign-in fallback:", err);
+                            authReady = true;
+                            renderApp();
                         }
-                    } else if (currentMode === 'votar') {
-                        renderApp();
+                        return;
                     }
-                }, (err) => console.warn("Snapshot votes:", err));
+
+                    fb.user = user;
+                    isAdmin = !user.isAnonymous;
+                    adminEmail = isAdmin ? (user.email || 'Admin') : '';
+                    authReady = true;
+                    console.info("Firebase conectado:", firebaseConfig.projectId, isAdmin ? `(Admin: ${adminEmail})` : "(Anónimo)");
+                    subscribeFirestore(fsMod);
+                    renderApp();
+                });
             } catch (err) {
                 console.warn("Modo local / offline activo:", err);
                 isCloudConnected = false;
+                authReady = true;
+                renderApp();
             }
         }
 
@@ -1651,6 +1866,8 @@
                 else if (a === 'open-qr') openQRModal();
                 else if (a === 'open-booth') openPhotobooth();
                 else if (a === 'open-editor') openEditor();
+                else if (a === 'open-admin-login') openAdminLogin(btn.dataset.after || null);
+                else if (a === 'admin-logout') adminLogout();
                 else if (a === 'toggle-fullscreen') toggleFullscreen();
                 else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
                 else if (a === 'close-live') closeLiveVoting(true);
@@ -1719,12 +1936,14 @@
             });
             document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
             document.getElementById('btnResetVotes')?.addEventListener('click', resetVotesOnly);
+            document.getElementById('adminLoginForm')?.addEventListener('submit', adminLoginSubmit);
 
             document.addEventListener('keydown', (e) => {
-                if (currentMode !== 'tv') return;
+                if (currentMode !== 'tv' || !canUseAdminTools()) return;
                 if (!document.getElementById('editorModal').classList.contains('hidden') ||
                     !document.getElementById('boothModal').classList.contains('hidden') ||
-                    !document.getElementById('qrModal').classList.contains('hidden')) return;
+                    !document.getElementById('qrModal').classList.contains('hidden') ||
+                    !document.getElementById('adminLoginModal').classList.contains('hidden')) return;
                 if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); tvNext(); }
                 else if (e.key === 'ArrowLeft') { e.preventDefault(); tvPrev(); }
                 else if (e.key.toLowerCase() === 'f') { toggleFullscreen(); }

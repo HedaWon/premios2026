@@ -27,10 +27,47 @@ npx serve .
 
 Luego accede a `http://localhost:8000`.
 
-## Sincronización y datos
+## Sincronización y roles (Firebase)
 
-- **En local (mismo navegador/origen)**: `localStorage` + `BroadcastChannel`.
-- **En la nube (opcional)**: preparado para Firebase Auth + Firestore si se definen `__firebase_config`, `__app_id` y `__initial_auth_token`.
+La aplicación distingue entre **administradores** y **usuarios anónimos**:
+
+- **Anónimos (invitados):** se conectan automáticamente a la gala activa y pueden votar en `?modo=votar` sin registrarse.
+- **Administradores (Correo/Contraseña):** tienen acceso a `?modo=tv`, al editor de preguntas/categorías, al fotomatón, a abrir/cerrar votaciones en vivo y a reiniciar votos.
+
+Para configurarlo en la consola de Firebase:
+
+1. **Authentication → Sign-in method:** activa **Anónimo** y **Correo electrónico/Contraseña**.
+2. **Authentication → Users:** crea manualmente la cuenta (o cuentas) de administrador con correo y contraseña.
+3. **Firestore Database → Reglas:** usa estas reglas para que solo los admins puedan modificar la gala o borrar votos:
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /artifacts/{appId}/public/data/gala_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /artifacts/{appId}/public/data/gala_live/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /artifacts/{appId}/public/data/gala_votes/{voteId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+  }
+}
+```
 
 ## Publicación en GitHub Pages
 
