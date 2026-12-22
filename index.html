@@ -144,6 +144,27 @@
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
         }
+        @keyframes starStreakFall {
+            0% { transform: translateY(-120%) scaleY(0.6); opacity: 0; }
+            20% { opacity: 0.9; }
+            85% { opacity: 0.65; }
+            100% { transform: translateY(120vh) scaleY(1.2); opacity: 0; }
+        }
+        @keyframes goldSweep {
+            0% { transform: translateX(-120%) skewX(-24deg); opacity: 0; }
+            30% { opacity: 0.85; }
+            100% { transform: translateX(220%) skewX(-24deg); opacity: 0; }
+        }
+        @keyframes lightBurst {
+            0% { transform: scale(0.15); opacity: 0; }
+            25% { opacity: 0.9; }
+            100% { transform: scale(2.4); opacity: 0; }
+        }
+        @keyframes auraRotate {
+            from { transform: translate(-50%, -50%) rotate(0deg) scale(0.85); opacity: 0.25; }
+            50% { transform: translate(-50%, -50%) rotate(180deg) scale(1.1); opacity: 0.65; }
+            to { transform: translate(-50%, -50%) rotate(360deg) scale(0.85); opacity: 0.25; }
+        }
         @keyframes floatSlow {
             0%, 100% { transform: translateY(0px); }
             50% { transform: translateY(-9px); }
@@ -158,9 +179,9 @@
         .anim-flip-in { animation: flipIn3D 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .anim-bounce-in, .anim-confetti-rain { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .anim-blur-in, .anim-spotlight { animation: blurFocusIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .anim-curtain, .anim-curtains-theater { animation: curtainReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .anim-envelope { animation: zoomInDramatic 0.75s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        .anim-fireworks { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-curtain, .anim-curtains-theater { animation: fadeUp 0.6s 0.15s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .anim-envelope { animation: zoomInDramatic 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-fireworks { animation: zoomInDramatic 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .anim-paparazzi { animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .animate-float { animation: floatSlow 3.8s ease-in-out infinite; }
         .animate-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
@@ -171,6 +192,49 @@
             pointer-events: none;
             overflow: hidden;
             z-index: 1;
+        }
+        .stage-props-front {
+            z-index: 30;
+        }
+        .star-streak {
+            position: absolute;
+            top: -15%;
+            width: 2.5px;
+            height: 110px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, transparent 0%, rgba(255, 244, 194, 0.9) 65%, #ffffff 100%);
+            box-shadow: 0 0 12px rgba(245, 197, 66, 0.8);
+            opacity: 0;
+            animation: starStreakFall 1.8s linear infinite;
+        }
+        .gold-aura {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 560px;
+            height: 560px;
+            border-radius: 999px;
+            background: conic-gradient(from 0deg, transparent 0deg, rgba(245, 197, 66, 0.28) 25deg, transparent 60deg, rgba(255, 244, 194, 0.22) 120deg, transparent 160deg, rgba(165, 132, 242, 0.22) 220deg, transparent 270deg, rgba(245, 197, 66, 0.3) 320deg, transparent 360deg);
+            filter: blur(10px);
+            animation: auraRotate 7s linear infinite;
+        }
+        .gold-sweep-bar {
+            position: absolute;
+            top: -10%;
+            bottom: -10%;
+            width: 28%;
+            background: linear-gradient(90deg, transparent 0%, rgba(255, 244, 194, 0.28) 50%, transparent 100%);
+            filter: blur(8px);
+            animation: goldSweep 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .light-burst {
+            position: absolute;
+            width: 180px;
+            height: 180px;
+            border-radius: 999px;
+            filter: blur(6px);
+            opacity: 0;
+            animation: lightBurst 1.6s ease-out forwards;
         }
         .curtain-panel {
             position: absolute;
@@ -529,10 +593,10 @@
             { value: 'fade-up', label: '✨ Subida suave' },
             { value: 'curtains-theater', label: '🎭 Telón de teatro' },
             { value: 'spotlight', label: '🔦 Focos de gala' },
-            { value: 'envelope', label: '✉️ Sobre dorado' },
-            { value: 'fireworks', label: '🎆 Fuegos y estrellas' },
+            { value: 'envelope', label: '🌟 Destello dorado' },
+            { value: 'fireworks', label: '🎇 Estallido de luces' },
             { value: 'paparazzi', label: '📸 Flashes paparazzi' },
-            { value: 'confetti-rain', label: '🎉 Lluvia de fiesta' },
+            { value: 'confetti-rain', label: '🌠 Lluvia de estrellas' },
             { value: 'zoom-in', label: '🔍 Zoom + onda' },
             { value: 'flip-in', label: '🔄 Giro 3D' },
             { value: 'slide-right', label: '➡️ Deslizar lateral' },
@@ -742,7 +806,7 @@
         function renderAnimProps(anim) {
             const a = anim === 'curtain' ? 'curtains-theater' : (anim || 'fade-up');
             if (a === 'curtains-theater') {
-                return `<div class="stage-props">
+                return `<div class="stage-props stage-props-front">
                     <div class="curtain-panel left"></div>
                     <div class="curtain-panel right"></div>
                 </div>`;
@@ -751,57 +815,45 @@
                 return `<div class="stage-props">
                     <div class="spotlight-beam left"></div>
                     <div class="spotlight-beam right"></div>
-                    <span class="prop-particle" style="left:16%;bottom:18%;animation-delay:0.1s">✨</span>
-                    <span class="prop-particle" style="left:82%;bottom:22%;animation-delay:0.35s">⭐</span>
-                    <span class="prop-particle" style="left:50%;bottom:10%;animation-delay:0.55s">🌟</span>
                 </div>`;
             }
             if (a === 'envelope') {
                 return `<div class="stage-props">
-                    <div class="prop-envelope">✉️</div>
-                    <span class="prop-particle" style="left:42%;top:48%;animation-delay:0.25s">✨</span>
-                    <span class="prop-particle" style="left:56%;top:46%;animation-delay:0.35s">🌟</span>
-                    <span class="prop-particle" style="left:49%;top:54%;animation-delay:0.45s">💫</span>
-                    <span class="prop-particle" style="left:36%;top:52%;animation-delay:0.55s">🏆</span>
-                    <span class="prop-particle" style="left:62%;top:52%;animation-delay:0.6s">✨</span>
+                    <div class="gold-aura"></div>
+                    <div class="gold-sweep-bar"></div>
+                    <div class="prop-ring" style="animation-delay:0.05s"></div>
                 </div>`;
             }
             if (a === 'fireworks') {
-                const items = [
-                    { e: '🎆', l: '14%', b: '15%', d: '0.05s' },
-                    { e: '🎇', l: '84%', b: '18%', d: '0.2s' },
-                    { e: '✨', l: '28%', b: '25%', d: '0.35s' },
-                    { e: '🌟', l: '72%', b: '28%', d: '0.45s' },
-                    { e: '🎆', l: '50%', b: '12%', d: '0.6s' },
-                    { e: '💫', l: '20%', b: '40%', d: '0.75s' },
-                    { e: '🎇', l: '78%', b: '42%', d: '0.85s' }
+                const bursts = [
+                    { l: '14%', t: '18%', c: 'rgba(245,197,66,0.55)', d: '0.05s' },
+                    { l: '74%', t: '14%', c: 'rgba(165,132,242,0.55)', d: '0.25s' },
+                    { l: '45%', t: '10%', c: 'rgba(236,72,153,0.45)', d: '0.45s' },
+                    { l: '20%', t: '62%', c: 'rgba(56,189,248,0.45)', d: '0.6s' },
+                    { l: '72%', t: '58%', c: 'rgba(245,197,66,0.5)', d: '0.75s' }
                 ];
                 return `<div class="stage-props">
-                    ${items.map(it => `<span class="prop-particle" style="left:${it.l};bottom:${it.b};animation-delay:${it.d};font-size:2.4rem">${it.e}</span>`).join('')}
+                    ${bursts.map(b => `<div class="light-burst" style="left:${b.l};top:${b.t};background:radial-gradient(circle, ${b.c} 0%, transparent 70%);animation-delay:${b.d}"></div>`).join('')}
                 </div>`;
             }
             if (a === 'paparazzi') {
                 return `<div class="stage-props">
-                    <div class="prop-flash" style="left:12%;top:18%;animation-delay:0.05s"></div>
-                    <div class="prop-flash" style="right:14%;top:22%;animation-delay:0.25s"></div>
-                    <div class="prop-flash" style="left:22%;bottom:20%;animation-delay:0.5s"></div>
-                    <div class="prop-flash" style="right:20%;bottom:24%;animation-delay:0.75s"></div>
-                    <span class="prop-particle" style="left:14%;bottom:16%;animation-delay:0.15s">📸</span>
-                    <span class="prop-particle" style="left:82%;bottom:18%;animation-delay:0.4s">📸</span>
-                    <span class="prop-particle" style="left:48%;bottom:12%;animation-delay:0.65s">✨</span>
+                    <div class="prop-flash" style="left:10%;top:16%;animation-delay:0.05s"></div>
+                    <div class="prop-flash" style="right:12%;top:20%;animation-delay:0.25s"></div>
+                    <div class="prop-flash" style="left:22%;bottom:18%;animation-delay:0.5s"></div>
+                    <div class="prop-flash" style="right:18%;bottom:22%;animation-delay:0.75s"></div>
+                    <div class="prop-flash" style="left:48%;top:10%;animation-delay:0.4s"></div>
                 </div>`;
             }
             if (a === 'confetti-rain') {
-                const items = [
-                    { e: '🎉', l: '12%', b: '14%', d: '0.05s' },
-                    { e: '🎊', l: '26%', b: '22%', d: '0.2s' },
-                    { e: '🥳', l: '74%', b: '20%', d: '0.3s' },
-                    { e: '🎉', l: '86%', b: '14%', d: '0.15s' },
-                    { e: '🎈', l: '40%', b: '10%', d: '0.45s' },
-                    { e: '🎈', l: '60%', b: '10%', d: '0.55s' }
-                ];
+                const streaks = [8, 17, 26, 36, 48, 59, 71, 82, 91];
                 return `<div class="stage-props">
-                    ${items.map(it => `<span class="prop-particle" style="left:${it.l};bottom:${it.b};animation-delay:${it.d};font-size:2.3rem">${it.e}</span>`).join('')}
+                    ${streaks.map((left, idx) => {
+                        const delay = ((idx * 0.27) % 1.4).toFixed(2);
+                        const dur = (1.4 + (idx % 3) * 0.35).toFixed(2);
+                        const tint = idx % 3 === 0 ? 'rgba(165,132,242,0.9)' : 'rgba(255,244,194,0.9)';
+                        return `<div class="star-streak" style="left:${left}%;animation-delay:${delay}s;animation-duration:${dur}s;background:linear-gradient(180deg, transparent 0%, ${tint} 65%, #fff 100%)"></div>`;
+                    }).join('')}
                 </div>`;
             }
             if (a === 'zoom-in') {
@@ -813,8 +865,7 @@
             if (a === 'flip-in') {
                 return `<div class="stage-props">
                     <div class="prop-ring" style="border-style:dashed;animation-delay:0.05s"></div>
-                    <span class="prop-particle" style="left:18%;bottom:20%;animation-delay:0.2s">💎</span>
-                    <span class="prop-particle" style="left:80%;bottom:20%;animation-delay:0.35s">💎</span>
+                    <div class="prop-ring" style="border-style:dashed;animation-delay:0.28s;border-color:rgba(165,132,242,0.45)"></div>
                 </div>`;
             }
             return '';
