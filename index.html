@@ -1831,6 +1831,21 @@
             `;
         }
 
+        function buildBalancedRows(items, maxPerRow = 10) {
+            const total = items.length;
+            if (total === 0) return [];
+            const numRows = Math.ceil(total / maxPerRow);
+            const base = Math.floor(total / numRows);
+            const rem = total % numRows;
+            const rows = [];
+            let offset = 0;
+            for (let r = 0; r < numRows; r++) {
+                const count = base + (r < rem ? 1 : 0);
+                rows.push(items.slice(offset, offset + count));
+                offset += count;
+            }
+            return rows;
+        }
         function renderTVStage() {
             const stage = document.getElementById('tvStage');
             if (!stage) return;
@@ -1858,19 +1873,23 @@
                         <p class="uppercase tracking-[0.3em] text-xs sm:text-sm text-amber-300 font-bold">Ceremonia Oficial en Directo</p>
                         <h1 class="font-gala text-4xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(galaConfig.title)}</h1>
                         <p class="text-base sm:text-2xl text-slate-300">${esc(galaConfig.subtitle)}</p>
-                        <div class="flex flex-wrap justify-center gap-3 sm:gap-4 pt-1">
-                            ${galaConfig.friends.map(f => {
-                                const photo = galaConfig.photos && galaConfig.photos[f];
-                                const col = getFriendColor(f);
-                                return `
-                                    <div class="glass p-2.5 rounded-2xl flex flex-col items-center gap-2 w-24 sm:w-28 border border-white/15">
-                                        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg" style="border: 2px solid ${col.main}; ${photo ? '' : `background:linear-gradient(135deg,${col.light},${col.main})`}">
-                                            ${photo ? `<img src="${photo}" alt="${esc(f)}" class="w-full h-full object-cover" />` : esc(getInitials(f))}
-                                        </div>
-                                        <span class="text-xs sm:text-sm font-bold text-white truncate w-full">${esc(f)}</span>
-                                    </div>
-                                `;
-                            }).join('')}
+                        <div class="flex flex-col items-center gap-3 sm:gap-4 pt-1 w-full">
+                            ${buildBalancedRows(galaConfig.friends, 10).map(row => `
+                                <div class="flex flex-wrap lg:flex-nowrap justify-center gap-3 w-full">
+                                    ${row.map(f => {
+                                        const photo = galaConfig.photos && galaConfig.photos[f];
+                                        const col = getFriendColor(f);
+                                        return `
+                                            <div class="glass p-2.5 rounded-2xl flex flex-col items-center gap-2 w-24 sm:w-28 shrink-0 border border-white/15">
+                                                <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg" style="border: 2px solid ${col.main}; ${photo ? '' : `background:linear-gradient(135deg,${col.light},${col.main})`}">
+                                                    ${photo ? `<img src="${photo}" alt="${esc(f)}" class="w-full h-full object-cover" />` : esc(getInitials(f))}
+                                                </div>
+                                                <span class="text-xs sm:text-sm font-bold text-white truncate w-full">${esc(f)}</span>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `).join('')}
                         </div>
                         <div class="flex flex-wrap justify-center gap-3 pt-2">
                             <button type="button" data-action="tv-next" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg animate-glow cursor-pointer">Empezar la Gala ✨</button>
