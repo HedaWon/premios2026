@@ -733,7 +733,19 @@
         let liveTimerInterval = null;
 
         // Estado Votación móvil
-        let voteState = { voterName: '', step: 0, answers: {}, livePick: '' };
+        const voterSessionId = (() => {
+            try {
+                let s = sessionStorage.getItem('galaVoterSession_' + appId);
+                if (!s) {
+                    s = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('sess_' + Date.now() + '_' + Math.random().toString(36).slice(2));
+                    sessionStorage.setItem('galaVoterSession_' + appId, s);
+                }
+                return s;
+            } catch (_) {
+                return 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+            }
+        })();
+        let voteState = { voterName: '', step: 0, answers: {}, livePick: '', conflictName: '', claiming: false };
 
         // Estado Editor & Fotomatón
         let editorDraft = null;
@@ -1346,6 +1358,29 @@
         /* =========================================================
            5. MODO VOTACIÓN MÓVIL (?modo=votar)
            ========================================================= */
+        function getVoterDoc(name) {
+            return allVotes.find(v => v.voterName === name) || null;
+        }
+        function hasCompletedPrevia(name) {
+            const doc = getVoterDoc(name);
+            if (!doc) return false;
+            if (doc.previaCompleted) return true;
+            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
+            if (previaCats.length > 0 && doc.answers) {
+                return previaCats.every(c => Boolean(doc.answers[c.id]));
+            }
+            return false;
+        }
+        function isLiveClaimedByOther(name) {
+            const doc = getVoterDoc(name);
+            return Boolean(doc && doc.liveClaimSessionId && doc.liveClaimSessionId !== voterSessionId);
+        }
+        function isVoterLocked(name) {
+            if (currentMode === 'vivo') return isLiveClaimedByOther(name);
+            if (currentMode === 'previa') return hasCompletedPrevia(name);
+            return hasCompletedPrevia(name) || isLiveClaimedByOther(name);
+        }
+
         function renderVoterView() {
             const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
             const totalSteps = previaCats.length + 2; // 0: nombre, 1..N: previas, N+1: sala de espera / en vivo
@@ -1417,6 +1452,10 @@
                     `;
                 }
             } else if (voteState.step === 0) {
+                if (voteState.voterName && isVoterLocked(voteState.voterName)) {
+                    voteState.conflictName = voteState.voterName;
+                    voteState.voterName = '';
+                }
                 bodyHTML = `
                     <div class="space-y-6 animate-in">
                         <div class="text-center">
@@ -1424,22 +1463,32 @@
                             <h2 class="font-gala text-3xl font-bold text-gold-gradient">¿Quién eres?</h2>
                             <p class="text-sm text-slate-300 mt-1">Selecciona tu nombre para entrar en la gala.</p>
                         </div>
+                        ${voteState.conflictName ? `
+                            <div class="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/45 text-rose-100 text-xs sm:text-sm font-semibold text-center">
+                                🔒 <strong>${esc(voteState.conflictName)}</strong> ya ha sido elegido por otra persona. Selecciona otro nombre disponible.
+                            </div>
+                        ` : ''}
                         <div class="grid grid-cols-1 gap-3">
                             ${galaConfig.friends.map(f => {
-                                const selected = voteState.voterName === f;
+                                const locked = isVoterLocked(f);
+                                const selected = !locked && voteState.voterName === f;
+                                const lockLabel = currentMode === 'vivo' ? '🔒 En uso' : '🔒 Ya votó';
                                 return `
-                                    <button type="button" data-action="select-voter" data-name="${esc(f)}" class="w-full p-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${selected ? 'glass-gold border-amber-400' : 'glass hover:bg-white/10'}">
+                                    <button type="button" ${locked ? 'disabled' : `data-action="select-voter" data-name="${esc(f)}"`} class="w-full p-4 rounded-2xl flex items-center justify-between transition ${locked ? 'glass opacity-50 cursor-not-allowed' : (selected ? 'glass-gold border-amber-400 cursor-pointer' : 'glass hover:bg-white/10 cursor-pointer')}">
                                         <span class="flex items-center gap-3 pointer-events-none">
-                                            ${avatarHTML(f, 44, getFriendColor(f).main)}
-                                            <span class="font-bold text-lg text-white">${esc(f)}</span>
+                                            ${avatarHTML(f, 44, locked ? '#64748b' : getFriendColor(f).main)}
+                                            <span class="font-bold text-lg ${locked ? 'text-slate-400 line-through' : 'text-white'}">${esc(f)}</span>
                                         </span>
-                                        ${selected ? '<span class="text-amber-300 font-bold pointer-events-none">✓</span>' : ''}
+                                        ${locked
+                                            ? `<span class="px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/15 text-xs font-bold text-slate-300 pointer-events-none">${lockLabel}</span>`
+                                            : (selected ? '<span class="text-amber-300 font-bold pointer-events-none">✓</span>' : '')
+                                        }
                                     </button>
                                 `;
                             }).join('')}
                         </div>
-                        <button type="button" data-action="start-voting" ${!voteState.voterName ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
-                            Continuar →
+                        <button type="button" data-action="start-voting" ${!voteState.voterName || voteState.claiming ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                            ${voteState.claiming ? 'Comprobando...' : 'Continuar →'}
                         </button>
                     </div>
                 `;
@@ -1511,9 +1560,11 @@
                             <button type="button" data-action="share-wa" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm cursor-pointer">
                                 📲 Compartir enlace por WhatsApp
                             </button>
-                            <button type="button" data-action="reset-vote-flow" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">
-                                Cambiar de participante
-                            </button>
+                            ${currentMode !== 'vivo' ? `
+                                <button type="button" data-action="reset-vote-flow" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">
+                                    Cambiar de participante
+                                </button>
+                            ` : ''}
                         </div>
                     </div>
                 `;
@@ -1536,13 +1587,16 @@
             `;
         }
 
-        async function saveVoterDoc(voterName, newAnswers) {
+        async function saveVoterDoc(voterName, newAnswers, extra = {}) {
             let existing = allVotes.find(v => v.voterName === voterName);
             const merged = {
+                ...(existing || {}),
                 voterName,
                 answers: { ...(existing?.answers || {}), ...newAnswers },
+                ...extra,
                 timestamp: Date.now()
             };
+            delete merged.id;
             allVotes = allVotes.filter(v => v.voterName !== voterName);
             allVotes.push(merged);
             broadcastSync();
@@ -1556,8 +1610,71 @@
             }
         }
 
+        async function startVotingFlow() {
+            const name = voteState.voterName;
+            if (!name || voteState.claiming) return;
+
+            if (isVoterLocked(name)) {
+                voteState.conflictName = name;
+                voteState.voterName = '';
+                renderApp();
+                showToast(`🔒 ${name} ya ha sido elegido`);
+                return;
+            }
+
+            const nPrev = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa').length;
+            if (currentMode === 'vivo') {
+                voteState.claiming = true;
+                voteState.conflictName = '';
+                renderApp();
+                try {
+                    if (isCloudConnected && fb.db && fb.user && fb.mod && typeof fb.mod.runTransaction === 'function') {
+                        const docId = name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || crypto.randomUUID();
+                        const ref = fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId);
+                        await fb.mod.runTransaction(fb.db, async (tx) => {
+                            const snap = await tx.get(ref);
+                            const existing = snap.exists() ? snap.data() : null;
+                            if (existing && existing.liveClaimSessionId && existing.liveClaimSessionId !== voterSessionId) {
+                                throw new Error('ALREADY_CLAIMED');
+                            }
+                            const payload = {
+                                ...(existing || {}),
+                                voterName: name,
+                                answers: existing?.answers || {},
+                                liveClaimSessionId: voterSessionId,
+                                liveClaimedAt: Date.now(),
+                                timestamp: Date.now()
+                            };
+                            tx.set(ref, payload);
+                        });
+                    }
+                    await saveVoterDoc(name, {}, { liveClaimSessionId: voterSessionId, liveClaimedAt: Date.now() });
+                    voteState.claiming = false;
+                    voteState.step = nPrev + 1;
+                    renderApp();
+                } catch (err) {
+                    voteState.claiming = false;
+                    if (err && err.message === 'ALREADY_CLAIMED') {
+                        voteState.conflictName = name;
+                        voteState.voterName = '';
+                        renderApp();
+                        showToast(`🔒 ${name} ya ha sido elegido por otra persona`);
+                    } else {
+                        console.warn("Claim error:", err);
+                        voteState.step = nPrev + 1;
+                        renderApp();
+                    }
+                }
+                return;
+            }
+
+            voteState.conflictName = '';
+            voteState.step = 1;
+            renderApp();
+        }
+
         async function submitPreviaVotes() {
-            await saveVoterDoc(voteState.voterName, voteState.answers);
+            await saveVoterDoc(voteState.voterName, voteState.answers, { previaCompleted: true });
             const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
             voteState.step = previaCats.length + 1;
             renderApp();
@@ -2910,7 +3027,38 @@
                 resetAllBtn.classList.toggle('opacity-40', allVotes.length === 0);
             }
 
-            listEl.innerHTML = cats.map(cat => {
+            const votersSection = `
+                <div class="space-y-2 pb-3 border-b border-white/10">
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-200">Por participante (borra sus respuestas y libera su candado 🔒)</div>
+                    ${allVotes.length > 0 ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            ${allVotes.map(v => {
+                                const ansCount = v.answers ? Object.keys(v.answers).length : 0;
+                                const locks = [];
+                                if (hasCompletedPrevia(v.voterName)) locks.push('🔒 Previa');
+                                if (v.liveClaimSessionId) locks.push('🔒 En vivo');
+                                return `
+                                    <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            ${avatarHTML(v.voterName, 34, getFriendColor(v.voterName).main)}
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-sm text-white truncate">${esc(v.voterName)}</div>
+                                                <div class="text-[11px] text-slate-400 truncate">${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}${locks.length ? ` · ${locks.join(' ')}` : ''}</div>
+                                            </div>
+                                        </div>
+                                        <button type="button" data-action="clear-voter-votes" data-voter="${esc(v.voterName)}" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer shrink-0">
+                                            🗑️ Borrar
+                                        </button>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    ` : `<div class="text-xs text-slate-500 italic">No hay participantes con respuestas ni sesiones activas.</div>`}
+                </div>
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-200 pt-1">Por ${esc(getItemLabel(false).toLowerCase())}</div>
+            `;
+
+            listEl.innerHTML = votersSection + cats.map(cat => {
                 const entries = allVotes
                     .filter(v => v.answers && v.answers[cat.id])
                     .map(v => ({ voter: v.voterName, pick: v.answers[cat.id] }));
@@ -2943,6 +3091,40 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        function askClearVoterVotes(voterName) {
+            if (!requireAdmin('editor') || !voterName) return;
+            const doc = getVoterDoc(voterName);
+            const ansCount = doc && doc.answers ? Object.keys(doc.answers).length : 0;
+            openConfirmDialog({
+                title: '¿Borrar respuestas de esta persona?',
+                message: `Se borrarán las <strong>${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}</strong> de <strong class="text-amber-200">${esc(voterName)}</strong>.`,
+                subtext: 'También se liberará su candado para que pueda volver a entrar a votar.',
+                confirmLabel: 'Sí, borrar',
+                onConfirm: () => clearVotesForVoter(voterName)
+            });
+        }
+
+        async function clearVotesForVoter(voterName) {
+            if (!requireAdmin('editor') || !voterName) return;
+            const existing = getVoterDoc(voterName);
+            const docId = (existing && existing.id) || voterName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            allVotes = allVotes.filter(v => v.voterName !== voterName);
+            broadcastSync();
+
+            if (isCloudConnected && fb.db && fb.user && fb.mod && isAdmin && docId) {
+                try {
+                    await fb.mod.deleteDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId));
+                } catch (e) {
+                    console.warn("Firebase clear voter votes error:", e);
+                    showToast("Error al borrar respuestas en Firebase");
+                }
+            }
+
+            renderVotesManager();
+            renderApp();
+            showToast(`Respuestas de ${voterName} borradas y candado liberado`);
         }
 
         function askClearCategoryVotes(catId) {
@@ -3201,14 +3383,8 @@
                 else if (a === 'toggle-fullscreen') toggleFullscreen();
                 else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
                 else if (a === 'close-live') closeLiveVoting(true);
-                else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; renderApp(); }
-                else if (a === 'start-voting') {
-                    if (voteState.voterName) {
-                        const nPrev = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa').length;
-                        voteState.step = currentMode === 'vivo' ? nPrev + 1 : 1;
-                        renderApp();
-                    }
-                }
+                else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; voteState.conflictName = ''; renderApp(); }
+                else if (a === 'start-voting') startVotingFlow();
                 else if (a === 'pick-answer') { voteState.answers[btn.dataset.cat] = btn.dataset.name; renderApp(); }
                 else if (a === 'pick-live-answer') { voteState.livePick = btn.dataset.name; renderApp(); }
                 else if (a === 'submit-live-vote') submitLiveVote();
@@ -3232,6 +3408,7 @@
                 else if (a === 'add-cat-in-section') addCategoryInSection(btn.dataset.secId);
                 else if (a === 'clear-cat-img') askClearCatImage(Number(btn.dataset.idx));
                 else if (a === 'clear-cat-votes') askClearCategoryVotes(btn.dataset.catId);
+                else if (a === 'clear-voter-votes') askClearVoterVotes(btn.dataset.voter);
             });
 
             document.addEventListener('input', (e) => {
