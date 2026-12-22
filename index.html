@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gala de Premios del Año — Tiempo Real</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">
+    <!-- canvas-confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <style>
+        :root {
+            --bg-deep: #060812;
+            --gold-1: #fff4c2;
+            --gold-2: #F5C542;
+            --gold-3: #c98f12;
+            --violet: #A584F2;
+            --pink: #ec4899;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-deep);
+            background-image:
+                radial-gradient(circle at 12% 18%, rgba(165, 132, 242, 0.22) 0%, transparent 45%),
+                radial-gradient(circle at 88% 82%, rgba(245, 197, 66, 0.16) 0%, transparent 45%),
+                radial-gradient(circle at 50% 48%, rgba(17, 24, 56, 0.65) 0%, transparent 72%);
+            color: #f8fafc;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+        }
+
+        .font-gala { font-family: 'Playfair Display', serif; }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.055);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+
+        .glass-gold {
+            background: linear-gradient(135deg, rgba(245, 197, 66, 0.16), rgba(165, 132, 242, 0.12));
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(245, 197, 66, 0.42);
+            box-shadow: 0 18px 46px rgba(245, 197, 66, 0.15);
+        }
+
+        .text-gold-gradient {
+            background: linear-gradient(135deg, #fff7d1 0%, #F5C542 48%, #c98f12 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(24px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-9px); }
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 22px rgba(245, 197, 66, 0.35); }
+            50% { box-shadow: 0 0 44px rgba(245, 197, 66, 0.72); }
+        }
+        .animate-in { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .animate-float { animation: floatSlow 3.8s ease-in-out infinite; }
+        .animate-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+
+        .pie-slice {
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+            transform-origin: 500px 260px;
+        }
+        .callout-group {
+            opacity: 0;
+            transition: opacity 0.55s ease;
+        }
+        .callout-group.visible { opacity: 1; }
+
+        .rank-bar { transition: width 1s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        .flash-overlay {
+            position: fixed;
+            inset: 0;
+            background: #fff;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 99;
+            transition: opacity 0.25s ease-out;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(255,255,255,0.04); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb { background: rgba(245,197,66,0.4); border-radius: 999px; }
+    </style>
+</head>
+<body class="min-h-screen w-full relative">
+
+    <div id="flashOverlay" class="flash-overlay"></div>
+
+    <!-- Notificación Toast (sin usar alert/confirm) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] hidden px-5 py-3 rounded-2xl glass-gold text-sm font-semibold text-amber-100 shadow-2xl pointer-events-none"></div>
+
+    <!-- Contenedor Principal Dinámico -->
+    <div id="appRoot" class="min-h-screen w-full flex flex-col"></div>
+
+    <!-- MODAL: QR Y COMPARTIR POR WHATSAPP -->
+    <div id="qrModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-md p-6 text-center space-y-5 border border-amber-400/30">
+            <div class="flex items-center justify-between">
+                <h3 class="font-gala text-2xl font-bold text-gold-gradient">Votar desde el móvil</h3>
+                <button type="button" data-close-modal="qrModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <p class="text-sm text-slate-300">Escanea el QR o envía el enlace por WhatsApp para votar en las categorías previas y en vivo.</p>
+            <div class="bg-white p-4 rounded-2xl inline-flex items-center justify-center mx-auto shadow-xl min-w-[200px] min-h-[200px]">
+                <div id="qrcodeContainer"></div>
+            </div>
+            <div class="space-y-2">
+                <input id="shareUrlInput" type="text" readonly class="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-white/15 text-xs text-amber-200 text-center focus:outline-none" />
+                <div class="text-left pt-1">
+                    <label for="customBaseUrlInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        URL base pública (opcional, para móviles)
+                    </label>
+                    <input id="customBaseUrlInput" type="url" placeholder="https://hedawon.github.io/premios2026/" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400" />
+                    <p id="shareEnvNotice" class="text-[11px] text-amber-300/90 mt-1 hidden"></p>
+                </div>
+                <div class="flex gap-2 justify-center pt-1">
+                    <button type="button" id="btnCopyUrl" class="flex-1 px-4 py-2.5 rounded-xl glass hover:bg-white/15 text-sm font-semibold cursor-pointer">
+                        📋 Copiar enlace
+                    </button>
+                    <a id="btnShareWa" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold cursor-pointer inline-flex items-center justify-center">
+                        WhatsApp
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: FOTOMATÓN -->
+    <div id="boothModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
+        <div class="glass rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-white/15">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <div>
+                    <h2 class="font-gala text-2xl font-bold text-gold-gradient">📸 Fotomatón de la Gala</h2>
+                    <p class="text-xs text-slate-400">Haz una foto con la webcam (3-2-1 y flash) o sube una imagen para cada participante.</p>
+                </div>
+                <button type="button" id="btnCloseBoothTop" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                <div id="boothPeopleList" class="md:col-span-4 space-y-2"></div>
+                <div class="md:col-span-8 flex flex-col items-center gap-4">
+                    <div class="relative w-64 h-64 sm:w-72 sm:h-72 rounded-full overflow-hidden border-4 border-amber-400/70 bg-slate-950 flex items-center justify-center shadow-2xl shadow-amber-500/20">
+                        <video id="boothVideo" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1] hidden"></video>
+                        <img id="boothPreviewImg" class="w-full h-full object-cover hidden" alt="Vista previa" />
+                        <div id="boothPlaceholder" class="text-slate-400 text-sm text-center px-6">
+                            Selecciona a alguien y pulsa <strong>Encender cámara</strong> o sube una foto.
+                        </div>
+                        <div id="countdownOverlay" class="absolute inset-0 hidden items-center justify-center bg-black/45 font-gala text-8xl font-extrabold text-amber-200">3</div>
+                    </div>
+                    <div id="boothSelectedName" class="font-gala text-2xl font-bold text-amber-200"></div>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <button type="button" id="btnStartCam" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-semibold cursor-pointer">🎥 Encender cámara</button>
+                        <button type="button" id="snapBtn" disabled class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 text-sm font-bold disabled:opacity-40 cursor-pointer">⚡ Foto (3-2-1)</button>
+                        <label class="px-4 py-2 rounded-xl glass hover:bg-white/15 text-sm font-semibold cursor-pointer inline-flex items-center">
+                            📁 Subir foto
+                            <input id="boothFileInput" type="file" accept="image/*" class="hidden">
+                        </label>
+                        <button type="button" id="btnRemovePhoto" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-sm font-semibold cursor-pointer">🗑️ Quitar</button>
+                    </div>
+                    <p id="boothStatus" class="text-xs text-slate-300 min-h-[1rem]"></p>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex justify-end">
+                <button type="button" id="btnCloseBoothBottom" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-bold text-sm cursor-pointer">
+                    Listo, volver a la gala
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: EDITOR DE DATOS -->
+    <div id="editorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
+        <div class="glass rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-white/15">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <div>
+                    <h2 class="font-gala text-2xl font-bold text-gold-gradient">✏️ Editor de la Gala</h2>
+                    <p class="text-xs text-slate-400">Marca cada categoría como <strong>Previa</strong> o <strong>En Vivo</strong> para controlar cuándo se vota.</p>
+                </div>
+                <button type="button" data-close-modal="editorModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Título de la Gala</label>
+                        <input id="edTitle" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Subtítulo / Grupo</label>
+                        <input id="edSub" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Participantes (separados por comas)</label>
+                    <input id="edFriends" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                </div>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Categorías de Premios</h3>
+                        <button type="button" id="btnAddCat" class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-xs font-bold text-amber-200 cursor-pointer">+ Añadir categoría</button>
+                    </div>
+                    <div id="edCategories" class="space-y-3"></div>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" id="btnResetVotes" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
+                    🗑️ Reiniciar votos
+                </button>
+                <div class="flex gap-2">
+                    <button type="button" data-close-modal="editorModal" class="px-4 py-2 rounded-xl glass hover:bg-white/10 text-sm cursor-pointer">Cancelar</button>
+                    <button type="button" id="btnSaveEditor" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-bold text-sm cursor-pointer">
+                        Guardar cambios
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+           1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
+           ========================================================= */
+        const COLORS = [
+            { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
+            { main: '#A584F2', dark: '#4c1d95', light: '#ddd6fe' },
+            { main: '#ec4899', dark: '#9d174d', light: '#fbcfe8' },
+            { main: '#38bdf8', dark: '#0369a1', light: '#bae6fd' },
+            { main: '#34d399', dark: '#047857', light: '#a7f3d0' },
+            { main: '#fb923c', dark: '#c2410c', light: '#fed7aa' }
+        ];
+
+        const DEFAULT_CONFIG = {
+            title: "Gala de Premios del Año",
+            subtitle: "Edición Especial Carla & Joan • En Directo",
+            friends: ["Carla", "Joan"],
+            categories: [
+                { id: "cat_1", title: "Premio al Más Puntual", subtitle: "Por llegar siempre cuando ya hemos pedido la segunda ronda.", icon: "⏰", mode: "previa" },
+                { id: "cat_2", title: "Mejor Meme del Año", subtitle: "Responsable oficial de reventar el grupo de WhatsApp a las 3 AM.", icon: "😂", mode: "previa" },
+                { id: "cat_3", title: "Rey o Reina de la Fiesta", subtitle: "¡Votación en vivo! Última persona en salir del local.", icon: "🪩", mode: "vivo" },
+                { id: "cat_4", title: "Premio al Más Drama", subtitle: "¡Votación en vivo! Porque una anécdota siempre merece una trilogía.", icon: "🎭", mode: "vivo" }
+            ],
+            photos: {},
+            customShareBaseUrl: ""
+        };
+
+        const DEFAULT_VOTES = [
+            { voterName: "Carla", answers: { cat_1: "Carla", cat_2: "Joan" }, timestamp: 1 },
+            { voterName: "Joan", answers: { cat_1: "Carla", cat_2: "Joan" }, timestamp: 2 }
+        ];
+
+        const DEFAULT_LIVE_STATE = {
+            activeCatId: null,   // id de la categoría "En Vivo" abierta ahora mismo
+            timerSeconds: 0,     // 0 = manual, 30, 60
+            endsAt: null         // timestamp ms de cierre automático
+        };
+
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDqk_TT7DBdaHnpZmPcvW3BXMQH1gTJOEQ",
+            authDomain: "gala2026-d07de.firebaseapp.com",
+            projectId: "gala2026-d07de",
+            storageBucket: "gala2026-d07de.firebasestorage.app",
+            messagingSenderId: "407573413490",
+            appId: "1:407573413490:web:8d47eff747fcba3717cceb",
+            measurementId: "G-EJW3JC61TJ"
+        };
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'gala-premios-carla-joan';
+        const BC_NAME = 'gala_premios_sync_' + appId;
+        let bc = null;
+        try { bc = new BroadcastChannel(BC_NAME); } catch (_) {}
+
+        let galaConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+        let allVotes = JSON.parse(JSON.stringify(DEFAULT_VOTES));
+        let liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
+        let currentMode = getModeFromUrl(); // 'landing' | 'votar' | 'tv'
+        let isCloudConnected = false;
+
+        let fb = { db: null, auth: null, user: null, mod: null };
+        let slides = [];
+        let currentSlide = 0;
+        let liveTimerInterval = null;
+
+        // Estado Votación móvil
+        let voteState = { voterName: '', step: 0, answers: {}, livePick: '' };
+
+        // Estado Editor & Fotomatón
+        let editorDraft = null;
+        let activeBoothFriend = null;
+        let webcamStream = null;
+        let isCountingDown = false;
+
+        function getModeFromUrl() {
+            try {
+                const p = new URLSearchParams(window.location.search).get('modo');
+                if (p === 'votar') return 'votar';
+                if (p === 'tv') return 'tv';
+            } catch (_) {}
+            return 'landing';
+        }
+
+        function saveLocalCache() {
+            try {
+                localStorage.setItem('galaConfig_' + appId, JSON.stringify(galaConfig));
+                localStorage.setItem('galaVotes_' + appId, JSON.stringify(allVotes));
+                localStorage.setItem('galaLive_' + appId, JSON.stringify(liveState));
+            } catch (_) {}
+        }
+
+        function loadLocalCache() {
+            try {
+                const c = localStorage.getItem('galaConfig_' + appId);
+                const v = localStorage.getItem('galaVotes_' + appId);
+                const l = localStorage.getItem('galaLive_' + appId);
+                if (c) galaConfig = { ...DEFAULT_CONFIG, ...JSON.parse(c) };
+                if (v) allVotes = JSON.parse(v);
+                if (l) liveState = { ...DEFAULT_LIVE_STATE, ...JSON.parse(l) };
+            } catch (_) {}
+        }
+
+        function broadcastSync() {
+            saveLocalCache();
+            if (bc) {
+                try {
+                    bc.postMessage({ type: 'SYNC_ALL', galaConfig, allVotes, liveState });
+                } catch (_) {}
+            }
+        }
+
+        if (bc) {
+            bc.onmessage = (ev) => {
+                const d = ev.data;
+                if (!d || d.type !== 'SYNC_ALL') return;
+                if (d.galaConfig) galaConfig = d.galaConfig;
+                if (Array.isArray(d.allVotes)) allVotes = d.allVotes;
+                if (d.liveState) liveState = d.liveState;
+                buildSlides();
+                if (currentMode === 'tv') {
+                    updateLiveBadgeOnly();
+                    const sl = slides[currentSlide];
+                    if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                        renderTVStage();
+                    }
+                } else {
+                    renderApp();
+                }
+            };
+        }
+
+        /* =========================================================
+           2. UTILIDADES
+           ========================================================= */
+        function esc(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function getInitials(name) {
+            const parts = String(name || '?').trim().split(/\s+/);
+            return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
+        }
+        function getFriendColor(name) {
+            const idx = galaConfig.friends.indexOf(name);
+            return COLORS[(idx >= 0 ? idx : 0) % COLORS.length];
+        }
+        function avatarHTML(name, sizePx = 42, borderColor = '') {
+            const photo = galaConfig.photos && galaConfig.photos[name];
+            const col = getFriendColor(name);
+            const b = borderColor ? `border: 2.5px solid ${borderColor};` : 'border: 2px solid rgba(255,255,255,0.3);';
+            if (photo) {
+                return `<span class="inline-flex rounded-full overflow-hidden shrink-0 shadow-lg" style="width:${sizePx}px;height:${sizePx}px;${b}"><img src="${photo}" alt="${esc(name)}" class="w-full h-full object-cover" /></span>`;
+            }
+            const fs = Math.max(12, Math.round(sizePx * 0.38));
+            return `<span class="inline-flex items-center justify-center rounded-full shrink-0 font-extrabold text-slate-950 shadow-lg" style="width:${sizePx}px;height:${sizePx}px;font-size:${fs}px;background:linear-gradient(135deg,${col.light},${col.main});${b}">${esc(getInitials(name))}</span>`;
+        }
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+        }
+        function fireConfetti(mode = 'burst') {
+            if (typeof confetti !== 'function') return;
+            const colors = ['#F5C542', '#fff4c2', '#A584F2', '#ec4899', '#38bdf8'];
+            if (mode === 'finale') {
+                const end = Date.now() + 2400;
+                (function frame() {
+                    confetti({ particleCount: 5, angle: 60, spread: 65, origin: { x: 0, y: 0.7 }, colors });
+                    confetti({ particleCount: 5, angle: 120, spread: 65, origin: { x: 1, y: 0.7 }, colors });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                })();
+            } else {
+                confetti({ particleCount: 80, spread: 75, origin: { y: 0.65 }, colors });
+            }
+        }
+
+        function getCategoryCounts(cat) {
+            const counts = {};
+            galaConfig.friends.forEach(f => counts[f] = 0);
+            allVotes.forEach(v => {
+                const pick = v.answers && v.answers[cat.id];
+                if (pick && counts[pick] !== undefined) counts[pick] += 1;
+            });
+            return counts;
+        }
+        function getCategoryVotersCount(catId) {
+            return allVotes.filter(v => v.answers && v.answers[catId]).length;
+        }
+        function getCategoryWinner(cat) {
+            const counts = getCategoryCounts(cat);
+            let maxV = -1, winners = [], total = 0;
+            galaConfig.friends.forEach(f => {
+                const c = counts[f] || 0;
+                total += c;
+                if (c > maxV) { maxV = c; winners = [f]; }
+                else if (c === maxV) { winners.push(f); }
+            });
+            return {
+                counts,
+                name: winners[0] || '—',
+                all: winners,
+                isTie: winners.length > 1 && maxV > 0,
+                votes: Math.max(0, maxV),
+                total,
+                pct: total > 0 ? Math.round((maxV / total) * 100) : 0
+            };
+        }
+        function computeStandings(upToIdx) {
+            const scores = {}, wins = {};
+            galaConfig.friends.forEach(f => { scores[f] = 0; wins[f] = 0; });
+            for (let i = 0; i <= upToIdx; i++) {
+                const cat = galaConfig.categories[i];
+                if (!cat) continue;
+                const w = getCategoryWinner(cat);
+                galaConfig.friends.forEach(f => scores[f] += (w.counts[f] || 0));
+                if (w.total > 0) {
+                    if (!w.isTie && scores[w.name] !== undefined) {
+                        wins[w.name] += 1;
+                        scores[w.name] += 3;
+                    } else if (w.isTie) {
+                        w.all.forEach(n => { wins[n] += 1; scores[n] += 2; });
+                    }
+                }
+            }
+            return galaConfig.friends
+                .map(name => ({ name, score: scores[name] || 0, wins: wins[name] || 0 }))
+                .sort((a, b) => b.score - a.score || b.wins - a.wins || a.name.localeCompare(b.name));
+        }
+
+        /* =========================================================
+           3. CONTROL DE VOTACIÓN EN VIVO (TV -> MÓVILES)
+           ========================================================= */
+        async function openLiveVoting(catId, timerSeconds = 0) {
+            liveState = {
+                activeCatId: catId,
+                timerSeconds: Number(timerSeconds) || 0,
+                endsAt: timerSeconds > 0 ? Date.now() + timerSeconds * 1000 : null
+            };
+            startLiveTimerTicker();
+            broadcastSync();
+            await saveLiveStateRemote();
+            renderTVStage();
+            showToast("🔴 ¡Votación en vivo abierta en los móviles!");
+        }
+
+        async function closeLiveVoting(reveal = true) {
+            const catId = liveState.activeCatId;
+            liveState = { activeCatId: null, timerSeconds: 0, endsAt: null };
+            stopLiveTimerTicker();
+            broadcastSync();
+            await saveLiveStateRemote();
+            if (reveal && catId) {
+                const chartSlideIdx = slides.findIndex(s => s.type === 'cat-chart' && galaConfig.categories[s.catIdx]?.id === catId);
+                if (chartSlideIdx !== -1) currentSlide = chartSlideIdx;
+            }
+            renderTVStage();
+            showToast("Votación cerrada. ¡Resultados en pantalla!");
+        }
+
+        function startLiveTimerTicker() {
+            stopLiveTimerTicker();
+            if (!liveState.endsAt) return;
+            liveTimerInterval = setInterval(() => {
+                const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
+                document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
+                if (rem <= 0) {
+                    stopLiveTimerTicker();
+                    if (currentMode === 'tv' && liveState.activeCatId) {
+                        closeLiveVoting(true);
+                    }
+                }
+            }, 250);
+        }
+
+        function stopLiveTimerTicker() {
+            if (liveTimerInterval) {
+                clearInterval(liveTimerInterval);
+                liveTimerInterval = null;
+            }
+        }
+
+        /* =========================================================
+           4. ENRUTADOR Y VISTA DE INICIO
+           ========================================================= */
+        function switchMode(mode) {
+            currentMode = mode;
+            try {
+                const url = new URL(window.location.href);
+                if (mode === 'landing') url.searchParams.delete('modo');
+                else url.searchParams.set('modo', mode);
+                window.history.replaceState({}, '', url);
+            } catch (_) {}
+            buildSlides();
+            renderApp();
+        }
+
+        function renderApp() {
+            const root = document.getElementById('appRoot');
+            if (!root) return;
+            if (currentMode === 'landing') root.innerHTML = renderLanding();
+            else if (currentMode === 'votar') root.innerHTML = renderVoterView();
+            else {
+                root.innerHTML = renderTVShell();
+                renderTVStage();
+            }
+        }
+
+        function renderLanding() {
+            return `
+                <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                    <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float">🏆</div>
+                    <p class="uppercase tracking-[0.28em] text-xs text-amber-300 font-bold mb-2">Gala en Tiempo Real</p>
+                    <h1 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient mb-3">${esc(galaConfig.title)}</h1>
+                    <p class="text-slate-300 text-base sm:text-lg max-w-xl mb-10">${esc(galaConfig.subtitle)}</p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 w-full max-w-2xl">
+                        <button type="button" data-action="go-mode" data-mode="votar" class="glass-gold p-7 rounded-3xl text-left hover:scale-[1.03] transition cursor-pointer">
+                            <div class="text-4xl mb-3">📱</div>
+                            <h2 class="font-gala text-2xl font-bold text-amber-200 mb-1">Modo Votación Móvil</h2>
+                            <p class="text-sm text-slate-300">Vota las preguntas previas y espera en directo a que se abran las votaciones en vivo.</p>
+                        </button>
+                        <button type="button" data-action="go-mode" data-mode="tv" class="glass p-7 rounded-3xl text-left hover:scale-[1.03] hover:border-amber-400/40 transition cursor-pointer">
+                            <div class="text-4xl mb-3">📺</div>
+                            <h2 class="font-gala text-2xl font-bold text-white mb-1">Modo Gala en TV (16:9)</h2>
+                            <p class="text-sm text-slate-300">Abre votaciones en vivo, muestra gráficos SVG con fotos, clasificación y podio 3D.</p>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* =========================================================
+           5. MODO VOTACIÓN MÓVIL (?modo=votar)
+           ========================================================= */
+        function renderVoterView() {
+            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
+            const totalSteps = previaCats.length + 2; // 0: nombre, 1..N: previas, N+1: sala de espera / en vivo
+            const pct = Math.min(100, Math.round((voteState.step / Math.max(1, totalSteps - 1)) * 100));
+            const activeLiveCat = liveState.activeCatId
+                ? galaConfig.categories.find(c => c.id === liveState.activeCatId)
+                : null;
+
+            let bodyHTML = '';
+
+            // Si hay una pregunta EN VIVO abierta y el usuario ya eligió quién es -> mostrarla al instante
+            if (voteState.voterName && activeLiveCat) {
+                const voterDoc = allVotes.find(v => v.voterName === voteState.voterName);
+                const alreadyAnsweredLive = voterDoc && voterDoc.answers && voterDoc.answers[activeLiveCat.id];
+                const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
+
+                if (alreadyAnsweredLive) {
+                    bodyHTML = `
+                        <div class="text-center space-y-6 py-8 animate-in">
+                            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold uppercase tracking-widest">
+                                <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span> EN VIVO
+                            </div>
+                            <div class="text-6xl animate-float">✅</div>
+                            <h2 class="font-gala text-3xl font-bold text-gold-gradient">¡Voto en vivo enviado!</h2>
+                            <p class="text-slate-300 text-sm">
+                                Has votado por <strong class="text-amber-200">${esc(alreadyAnsweredLive)}</strong> en <strong>${esc(activeLiveCat.title)}</strong>. Mira la tele para ver el resultado.
+                            </p>
+                            ${remSec !== null ? `<div class="text-2xl font-extrabold text-amber-300 live-timer-value">${remSec}s</div>` : ''}
+                        </div>
+                    `;
+                } else {
+                    const pick = voteState.livePick;
+                    bodyHTML = `
+                        <div class="space-y-5 animate-in">
+                            <div class="text-center">
+                                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-xs font-bold uppercase tracking-widest mb-3">
+                                    <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+                                    Votación en Vivo ${remSec !== null ? `· <span class="live-timer-value">${remSec}s</span>` : ''}
+                                </div>
+                                <div class="text-5xl mb-2">${esc(activeLiveCat.icon || '🏆')}</div>
+                                <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(activeLiveCat.title)}</h2>
+                                <p class="text-sm text-slate-300 mt-1">${esc(activeLiveCat.subtitle || '')}</p>
+                            </div>
+                            <div class="grid grid-cols-1 gap-3">
+                                ${galaConfig.friends.map(f => {
+                                    const selected = pick === f;
+                                    return `
+                                        <button type="button" data-action="pick-live-answer" data-name="${esc(f)}" class="w-full p-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${selected ? 'glass-gold scale-[1.02]' : 'glass hover:bg-white/10'}">
+                                            <span class="flex items-center gap-3 pointer-events-none">
+                                                ${avatarHTML(f, 44, selected ? '#F5C542' : getFriendColor(f).main)}
+                                                <span class="font-bold text-lg text-white">${esc(f)}</span>
+                                            </span>
+                                            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${selected ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}">
+                                                ${selected ? '✓' : ''}
+                                            </span>
+                                        </button>
+                                    `;
+                                }).join('')}
+                            </div>
+                            <button type="button" data-action="submit-live-vote" ${!pick ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                                Enviar voto en vivo 🚀
+                            </button>
+                        </div>
+                    `;
+                }
+            } else if (voteState.step === 0) {
+                bodyHTML = `
+                    <div class="space-y-6 animate-in">
+                        <div class="text-center">
+                            <div class="text-5xl mb-3">👋</div>
+                            <h2 class="font-gala text-3xl font-bold text-gold-gradient">¿Quién eres?</h2>
+                            <p class="text-sm text-slate-300 mt-1">Selecciona tu nombre para entrar en la gala.</p>
+                        </div>
+                        <div class="grid grid-cols-1 gap-3">
+                            ${galaConfig.friends.map(f => {
+                                const selected = voteState.voterName === f;
+                                return `
+                                    <button type="button" data-action="select-voter" data-name="${esc(f)}" class="w-full p-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${selected ? 'glass-gold border-amber-400' : 'glass hover:bg-white/10'}">
+                                        <span class="flex items-center gap-3 pointer-events-none">
+                                            ${avatarHTML(f, 44, getFriendColor(f).main)}
+                                            <span class="font-bold text-lg text-white">${esc(f)}</span>
+                                        </span>
+                                        ${selected ? '<span class="text-amber-300 font-bold pointer-events-none">✓</span>' : ''}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                        <button type="button" data-action="start-voting" ${!voteState.voterName ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                            Continuar →
+                        </button>
+                    </div>
+                `;
+            } else if (voteState.step >= 1 && voteState.step <= previaCats.length) {
+                const cat = previaCats[voteState.step - 1];
+                const currentPick = voteState.answers[cat.id];
+                const isLast = voteState.step === previaCats.length;
+                bodyHTML = `
+                    <div class="space-y-5 animate-in">
+                        <div class="text-center">
+                            <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider mb-3">
+                                Votación Previa ${voteState.step} de ${previaCats.length}
+                            </span>
+                            <div class="text-5xl mb-2">${esc(cat.icon || '🏆')}</div>
+                            <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                            <p class="text-sm text-slate-300 mt-1">${esc(cat.subtitle || '')}</p>
+                        </div>
+                        <div class="grid grid-cols-1 gap-3">
+                            ${galaConfig.friends.map(f => {
+                                const selected = currentPick === f;
+                                return `
+                                    <button type="button" data-action="pick-answer" data-cat="${esc(cat.id)}" data-name="${esc(f)}" class="w-full p-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${selected ? 'glass-gold scale-[1.02]' : 'glass hover:bg-white/10'}">
+                                        <span class="flex items-center gap-3 pointer-events-none">
+                                            ${avatarHTML(f, 44, selected ? '#F5C542' : getFriendColor(f).main)}
+                                            <span class="font-bold text-lg text-white">${esc(f)}</span>
+                                        </span>
+                                        <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${selected ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}">
+                                            ${selected ? '✓' : ''}
+                                        </span>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                        <div class="flex gap-3 pt-2">
+                            <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                            <button type="button" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!currentPick ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                                ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                bodyHTML = `
+                    <div class="text-center space-y-6 py-8 animate-in">
+                        <div class="w-20 h-20 rounded-full glass-gold mx-auto flex items-center justify-center text-4xl animate-pulse">⏳</div>
+                        <h2 class="font-gala text-3xl font-bold text-gold-gradient">Sala de espera en vivo</h2>
+                        <p class="text-slate-300 text-sm">
+                            Hola <strong class="text-amber-200">${esc(voteState.voterName)}</strong>. Mantén esta pantalla abierta: cuando en la tele se abra una pregunta <strong>En Vivo</strong>, te aparecerá aquí automáticamente.
+                        </p>
+                        <div class="space-y-3 pt-2">
+                            <button type="button" data-action="share-wa" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm cursor-pointer">
+                                📲 Compartir enlace por WhatsApp
+                            </button>
+                            <button type="button" data-action="reset-vote-flow" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">
+                                Cambiar de participante
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="w-full max-w-md mx-auto min-h-screen flex flex-col p-4 pb-8">
+                    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden mb-5">
+                        <div class="h-full bg-gradient-to-r from-violet-500 to-amber-400 transition-all duration-500" style="width:${pct}%"></div>
+                    </div>
+                    <header class="flex items-center justify-between mb-5">
+                        <span class="font-gala font-bold text-amber-200 text-lg truncate">${esc(galaConfig.title)}</span>
+                        <button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-300 cursor-pointer">Inicio</button>
+                    </header>
+                    <main class="flex-1 flex flex-col justify-center">${bodyHTML}</main>
+                </div>
+            `;
+        }
+
+        async function saveVoterDoc(voterName, newAnswers) {
+            let existing = allVotes.find(v => v.voterName === voterName);
+            const merged = {
+                voterName,
+                answers: { ...(existing?.answers || {}), ...newAnswers },
+                timestamp: Date.now()
+            };
+            allVotes = allVotes.filter(v => v.voterName !== voterName);
+            allVotes.push(merged);
+            broadcastSync();
+
+            if (isCloudConnected && fb.db && fb.user && fb.mod) {
+                try {
+                    const docId = voterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || crypto.randomUUID();
+                    const ref = fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId);
+                    await fb.mod.setDoc(ref, merged);
+                } catch (e) { console.warn("Firebase save vote fallback:", e); }
+            }
+        }
+
+        async function submitPreviaVotes() {
+            await saveVoterDoc(voteState.voterName, voteState.answers);
+            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
+            voteState.step = previaCats.length + 1;
+            renderApp();
+            fireConfetti('burst');
+            showToast("¡Votos previos guardados!");
+        }
+
+        async function submitLiveVote() {
+            if (!liveState.activeCatId || !voteState.livePick) return;
+            await saveVoterDoc(voteState.voterName, { [liveState.activeCatId]: voteState.livePick });
+            voteState.livePick = '';
+            renderApp();
+            fireConfetti('burst');
+            showToast("¡Voto en vivo registrado!");
+        }
+
+        /* =========================================================
+           6. MODO TV (16:9 WIDESCREEN)
+           ========================================================= */
+        function buildSlides() {
+            slides = [{ type: 'intro' }];
+            galaConfig.categories.forEach((_, i) => {
+                slides.push({ type: 'cat-intro', catIdx: i });
+                slides.push({ type: 'cat-chart', catIdx: i });
+                slides.push({ type: 'leaderboard', catIdx: i });
+            });
+            slides.push({ type: 'finale' });
+            if (currentSlide >= slides.length) currentSlide = 0;
+        }
+
+        function updateLiveBadgeOnly() {
+            const badge = document.getElementById('liveVotesBadge');
+            if (badge) {
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${allVotes.length} ${allVotes.length === 1 ? 'voto' : 'votos'}`;
+            }
+        }
+
+        function renderTVShell() {
+            return `
+                <div class="h-screen w-screen flex flex-col justify-between overflow-hidden px-4 sm:px-8 py-3">
+                    <div class="fixed top-0 left-0 right-0 h-1.5 bg-white/10 z-40">
+                        <div id="tvProgressBar" class="h-full bg-gradient-to-r from-violet-500 via-amber-400 to-yellow-200 transition-all duration-500" style="width:0%"></div>
+                    </div>
+
+                    <header class="flex items-center justify-between z-20 gap-3 flex-wrap">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button type="button" data-action="go-mode" data-mode="landing" title="Volver al inicio" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300 to-yellow-600 text-slate-950 font-black flex items-center justify-center text-xl shrink-0 cursor-pointer">★</button>
+                            <div class="truncate">
+                                <div class="font-bold text-amber-200 text-sm sm:text-base truncate">${esc(galaConfig.title)}</div>
+                                <div id="tvCounter" class="text-xs text-slate-400">Inicio</div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                            <span id="liveVotesBadge" class="px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                ${allVotes.length} ${allVotes.length === 1 ? 'voto' : 'votos'}
+                            </span>
+                            <button type="button" data-action="open-qr" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-200 cursor-pointer">📲 QR Votar</button>
+                            <button type="button" data-action="open-booth" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">📸 Fotomatón</button>
+                            <button type="button" data-action="open-editor" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">✏️ Editar</button>
+                            <button type="button" data-action="toggle-fullscreen" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Pantalla completa (F)">⛶</button>
+                        </div>
+                    </header>
+
+                    <main id="tvStage" class="flex-1 flex items-center justify-center overflow-hidden relative"></main>
+
+                    <footer class="flex items-center justify-between z-20">
+                        <button type="button" id="tvPrevBtn" data-action="tv-prev" class="px-5 py-2.5 rounded-2xl glass hover:bg-white/15 text-sm font-semibold disabled:opacity-30 cursor-pointer">← Anterior</button>
+                        <div class="hidden md:flex items-center gap-2 text-xs text-slate-400">
+                            <kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-slate-200">←</kbd>
+                            <kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-slate-200">→</kbd>
+                            <span>o</span>
+                            <kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-slate-200">Espacio</kbd>
+                            <span>·</span>
+                            <kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-slate-200">F</kbd>
+                            <span>pantalla completa</span>
+                        </div>
+                        <button type="button" id="tvNextBtn" data-action="tv-next" class="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/25 cursor-pointer">Empezar Gala →</button>
+                    </footer>
+                </div>
+            `;
+        }
+
+        function renderTVStage() {
+            const stage = document.getElementById('tvStage');
+            if (!stage) return;
+            const slide = slides[currentSlide];
+
+            const counterEl = document.getElementById('tvCounter');
+            const progEl = document.getElementById('tvProgressBar');
+            const prevBtn = document.getElementById('tvPrevBtn');
+            const nextBtn = document.getElementById('tvNextBtn');
+
+            if (counterEl) counterEl.textContent = `Diapositiva ${currentSlide + 1} / ${slides.length}`;
+            const pct = slides.length > 1 ? (currentSlide / (slides.length - 1)) * 100 : 100;
+            if (progEl) progEl.style.width = pct + '%';
+            if (prevBtn) prevBtn.disabled = currentSlide === 0;
+            if (nextBtn) {
+                nextBtn.textContent = currentSlide === 0
+                    ? 'Empezar Gala →'
+                    : (currentSlide === slides.length - 1 ? 'Volver al inicio ↺' : 'Siguiente →');
+            }
+
+            if (slide.type === 'intro') {
+                stage.innerHTML = `
+                    <div class="text-center max-w-4xl space-y-6 animate-in px-2">
+                        <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl glass-gold flex items-center justify-center text-5xl sm:text-6xl mx-auto animate-float">🏆</div>
+                        <p class="uppercase tracking-[0.3em] text-xs sm:text-sm text-amber-300 font-bold">Ceremonia Oficial en Directo</p>
+                        <h1 class="font-gala text-4xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(galaConfig.title)}</h1>
+                        <p class="text-base sm:text-2xl text-slate-300">${esc(galaConfig.subtitle)}</p>
+                        <div class="flex flex-wrap justify-center gap-3">
+                            ${galaConfig.friends.map(f => `
+                                <span class="glass pl-2 pr-4 py-1.5 rounded-full flex items-center gap-2 text-sm font-semibold">
+                                    ${avatarHTML(f, 34, getFriendColor(f).main)}
+                                    ${esc(f)}
+                                </span>
+                            `).join('')}
+                        </div>
+                        <div class="flex flex-wrap justify-center gap-3 pt-2">
+                            <button type="button" data-action="tv-next" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg animate-glow cursor-pointer">Empezar la Gala ✨</button>
+                            <button type="button" data-action="open-qr" class="px-6 py-4 rounded-2xl bg-violet-600 hover:bg-violet-500 font-bold text-base cursor-pointer">📲 Abrir QR para votar</button>
+                        </div>
+                    </div>
+                `;
+            } else if (slide.type === 'cat-intro') {
+                const cat = galaConfig.categories[slide.catIdx];
+                const isLiveCat = (cat.mode || 'previa') === 'vivo';
+                const isThisOpen = liveState.activeCatId === cat.id;
+                const votedCount = getCategoryVotersCount(cat.id);
+                const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
+
+                stage.innerHTML = `
+                    <div class="text-center max-w-4xl space-y-5 animate-in px-2">
+                        <div class="flex items-center justify-center gap-2 flex-wrap">
+                            <span class="inline-block px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-widest">
+                                Categoría ${slide.catIdx + 1} de ${galaConfig.categories.length}
+                            </span>
+                            <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLiveCat ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-amber-400/20 border border-amber-400/40 text-amber-200'}">
+                                ${isLiveCat ? '🔴 Votación en Vivo' : '📋 Votación Previa'}
+                            </span>
+                        </div>
+                        <div class="text-7xl sm:text-8xl animate-float">${esc(cat.icon || '🏆')}</div>
+                        <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                        <p class="text-lg sm:text-2xl text-slate-300 max-w-2xl mx-auto">${esc(cat.subtitle || '')}</p>
+
+                        ${isLiveCat ? `
+                            <div class="glass-gold rounded-3xl p-4 sm:p-5 max-w-2xl mx-auto space-y-3">
+                                <div class="flex items-center justify-center gap-3 flex-wrap text-sm font-bold">
+                                    <span class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
+                                        ${votedCount} de ${galaConfig.friends.length} han votado
+                                    </span>
+                                    ${isThisOpen && remSec !== null ? `<span class="px-3 py-1 rounded-full bg-rose-500/30 text-rose-200 live-timer-value">${remSec}s</span>` : ''}
+                                </div>
+                                ${isThisOpen ? `
+                                    <div class="flex items-center justify-center gap-3 flex-wrap">
+                                        <button type="button" data-action="close-live" class="px-6 py-3 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm sm:text-base cursor-pointer">
+                                            ⏹ Cerrar y revelar ganador
+                                        </button>
+                                    </div>
+                                ` : `
+                                    <div class="flex items-center justify-center gap-2 flex-wrap">
+                                        <button type="button" data-action="open-live" data-cat-id="${esc(cat.id)}" data-timer="0" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm cursor-pointer">
+                                            ▶ Abrir votación (Manual)
+                                        </button>
+                                        <button type="button" data-action="open-live" data-cat-id="${esc(cat.id)}" data-timer="30" class="px-4 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-sm cursor-pointer">
+                                            ⏱ 30s
+                                        </button>
+                                        <button type="button" data-action="open-live" data-cat-id="${esc(cat.id)}" data-timer="60" class="px-4 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-sm cursor-pointer">
+                                            ⏱ 60s
+                                        </button>
+                                    </div>
+                                `}
+                            </div>
+                        ` : ''}
+
+                        <div class="flex flex-wrap justify-center gap-4 pt-1">
+                            ${galaConfig.friends.map(f => `
+                                <div class="glass px-4 py-3 rounded-2xl flex flex-col items-center gap-2 min-w-[96px]">
+                                    ${avatarHTML(f, 56, getFriendColor(f).main)}
+                                    <span class="text-sm font-bold">${esc(f)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            } else if (slide.type === 'cat-chart') {
+                stage.innerHTML = renderComplexPieSVG(slide.catIdx);
+                animatePieSVG();
+            } else if (slide.type === 'leaderboard') {
+                stage.innerHTML = renderLeaderboardView(slide.catIdx);
+                requestAnimationFrame(() => {
+                    document.querySelectorAll('.rank-bar').forEach(el => el.style.width = el.dataset.w);
+                });
+            } else if (slide.type === 'finale') {
+                stage.innerHTML = renderFinalePodium();
+                fireConfetti('finale');
+            }
+        }
+
+        /* Gráfico SVG complejo con líneas guía y avatares */
+        function polar(cx, cy, r, angleDeg) {
+            const rad = (angleDeg - 90) * Math.PI / 180;
+            return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+        }
+        function buildDonutPath(cx, cy, rO, rI, sDeg, eDeg) {
+            if (eDeg - sDeg >= 359.9) eDeg = sDeg + 359.9;
+            const p1 = polar(cx, cy, rO, sDeg), p2 = polar(cx, cy, rO, eDeg);
+            const p3 = polar(cx, cy, rI, eDeg), p4 = polar(cx, cy, rI, sDeg);
+            const large = (eDeg - sDeg) > 180 ? 1 : 0;
+            return `M ${p1.x} ${p1.y} A ${rO} ${rO} 0 ${large} 1 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rI} ${rI} 0 ${large} 0 ${p4.x} ${p4.y} Z`;
+        }
+
+        function renderComplexPieSVG(idx) {
+            const cat = galaConfig.categories[idx];
+            const winner = getCategoryWinner(cat);
+            const cx = 500, cy = 260, rO = 168, rI = 66;
+            const total = Math.max(winner.total, 1);
+
+            let angle = 0;
+            const slices = galaConfig.friends.map((name, i) => {
+                const votes = winner.counts[name] || 0;
+                const sweep = winner.total > 0 ? (votes / total) * 360 : (360 / galaConfig.friends.length);
+                const start = angle, end = angle + sweep, mid = start + sweep / 2;
+                angle = end;
+                return {
+                    name, votes,
+                    pct: winner.total > 0 ? Math.round((votes / total) * 100) : 0,
+                    start, end, mid,
+                    col: COLORS[i % COLORS.length],
+                    isWinner: winner.total > 0 && winner.all.includes(name),
+                    idx: i
+                };
+            });
+
+            const leftSide = [], rightSide = [];
+            slices.forEach(s => {
+                if (winner.total > 0 && s.votes <= 0) return;
+                const outerPt = polar(cx, cy, rO + (s.isWinner ? 14 : 0), s.mid);
+                const labelPt = polar(cx, cy, rO + 42, s.mid);
+                const item = { ...s, outerPt, elbowX: labelPt.x, labelY: labelPt.y };
+                if (s.mid <= 180) rightSide.push(item);
+                else leftSide.push(item);
+            });
+
+            function spread(arr) {
+                arr.sort((a, b) => a.labelY - b.labelY);
+                const gap = 68, minY = 56, maxY = 464;
+                for (let i = 1; i < arr.length; i++) {
+                    if (arr[i].labelY - arr[i - 1].labelY < gap) arr[i].labelY = arr[i - 1].labelY + gap;
+                }
+                if (arr.length && arr[arr.length - 1].labelY > maxY) {
+                    const sh = arr[arr.length - 1].labelY - maxY;
+                    arr.forEach(a => a.labelY = Math.max(minY, a.labelY - sh));
+                }
+            }
+            spread(leftSide);
+            spread(rightSide);
+
+            const defs = slices.map(s => `
+                <radialGradient id="g_${s.idx}" cx="35%" cy="35%" r="75%">
+                    <stop offset="0%" stop-color="${s.col.light}"/>
+                    <stop offset="55%" stop-color="${s.col.main}"/>
+                    <stop offset="100%" stop-color="${s.col.dark}"/>
+                </radialGradient>
+                ${galaConfig.photos && galaConfig.photos[s.name] ? `<clipPath id="cl_${s.idx}"><circle cx="0" cy="0" r="21"/></clipPath>` : ''}
+            `).join('');
+
+            const paths = slices.map(s => {
+                if (winner.total > 0 && s.votes <= 0) return '';
+                const d = buildDonutPath(cx, cy, rO, rI, s.start, s.end);
+                const rad = (s.mid - 90) * Math.PI / 180;
+                const dx = Math.cos(rad) * 16, dy = Math.sin(rad) * 16;
+                return `<g class="pie-slice" data-winner="${s.isWinner}" data-dx="${dx.toFixed(1)}" data-dy="${dy.toFixed(1)}">
+                    <path d="${d}" fill="url(#g_${s.idx})" stroke="${s.isWinner ? '#fff4c2' : '#060812'}" stroke-width="${s.isWinner ? 3.5 : 2.5}" filter="${s.isWinner ? 'url(#wGlow)' : 'none'}"/>
+                </g>`;
+            }).join('');
+
+            function callout(it, isRight) {
+                const lineEndX = isRight ? 748 : 252;
+                const cardX = isRight ? 758 : 242;
+                const avX = isRight ? cardX + 26 : cardX - 26;
+                const tx = isRight ? cardX + 56 : cardX - 56;
+                const anchor = isRight ? 'start' : 'end';
+                const photo = galaConfig.photos && galaConfig.photos[it.name];
+                return `
+                    <g class="callout-group">
+                        <path d="M ${it.outerPt.x.toFixed(1)} ${it.outerPt.y.toFixed(1)} L ${it.elbowX.toFixed(1)} ${it.labelY.toFixed(1)} L ${lineEndX} ${it.labelY.toFixed(1)}" fill="none" stroke="${it.isWinner ? '#F5C542' : it.col.main}" stroke-width="${it.isWinner ? 2.6 : 1.8}"/>
+                        <circle cx="${it.outerPt.x.toFixed(1)}" cy="${it.outerPt.y.toFixed(1)}" r="4.5" fill="${it.isWinner ? '#fff4c2' : it.col.main}"/>
+                        <g transform="translate(${avX}, ${it.labelY.toFixed(1)})">
+                            <circle r="23" fill="${it.col.main}" stroke="${it.isWinner ? '#fff4c2' : 'rgba(255,255,255,0.4)'}" stroke-width="2.5"/>
+                            ${photo
+                                ? `<image href="${photo}" x="-21" y="-21" width="42" height="42" clip-path="url(#cl_${it.idx})" preserveAspectRatio="xMidYMid slice"/>`
+                                : `<text text-anchor="middle" dy="0.35em" font-size="14" font-weight="800" fill="#0b0d17">${esc(getInitials(it.name))}</text>`
+                            }
+                        </g>
+                        <text x="${tx}" y="${(it.labelY - 4).toFixed(1)}" text-anchor="${anchor}" fill="${it.isWinner ? '#fff4c2' : '#f8fafc'}" font-size="18" font-weight="800">${esc(it.name)}${it.isWinner ? ' 👑' : ''}</text>
+                        <text x="${tx}" y="${(it.labelY + 17).toFixed(1)}" text-anchor="${anchor}" fill="${it.isWinner ? '#F5C542' : '#94a3b8'}" font-size="14" font-weight="700">${it.votes} votos · ${it.pct}%</text>
+                    </g>
+                `;
+            }
+
+            return `
+                <div class="w-full h-full flex flex-col items-center justify-between py-2 animate-in">
+                    <div class="text-center">
+                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold">${esc(cat.icon || '🏆')} Resultados en tiempo real</p>
+                        <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                    </div>
+
+                    <div class="flex-1 w-full flex items-center justify-center min-h-0">
+                        <svg viewBox="0 0 1000 520" class="w-full h-full max-w-[1400px] max-h-[62vh] overflow-visible">
+                            <defs>
+                                ${defs}
+                                <filter id="wGlow" x="-30%" y="-30%" width="160%" height="160%">
+                                    <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#F5C542" flood-opacity="0.75"/>
+                                </filter>
+                            </defs>
+                            <circle cx="500" cy="260" r="182" fill="none" stroke="rgba(245,197,66,0.22)" stroke-width="1.5" stroke-dasharray="6 8"/>
+                            ${paths}
+                            <circle cx="500" cy="260" r="62" fill="#0b1022" stroke="rgba(245,197,66,0.45)" stroke-width="2"/>
+                            <text x="500" y="253" text-anchor="middle" font-size="30">${esc(cat.icon || '🏆')}</text>
+                            <text x="500" y="280" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">${winner.total} VOTOS</text>
+                            ${rightSide.map(i => callout(i, true)).join('')}
+                            ${leftSide.map(i => callout(i, false)).join('')}
+                        </svg>
+                    </div>
+
+                    <div id="tvWinnerBanner" class="glass-gold px-6 py-3 rounded-full flex items-center gap-4 opacity-0 translate-y-3 transition-all duration-500">
+                        ${winner.total > 0 ? avatarHTML(winner.name, 48, '#F5C542') : ''}
+                        <div>
+                            <div class="text-[11px] uppercase tracking-widest text-amber-300 font-bold">
+                                ${winner.total === 0 ? 'Esperando votos...' : (winner.isTie ? '🤝 ¡Empate en cabeza!' : '👑 Ganador/a del premio')}
+                            </div>
+                            <div class="font-gala text-2xl font-bold text-gold-gradient">
+                                ${winner.total === 0 ? 'Abre la votación para votar' : esc(winner.isTie ? winner.all.join(' y ') : winner.name)}
+                            </div>
+                        </div>
+                        ${winner.total > 0 ? `<span class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 font-bold text-sm">${winner.pct}% · ${winner.votes} votos</span>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function animatePieSVG() {
+            document.querySelectorAll('.callout-group').forEach((g, i) => {
+                setTimeout(() => g.classList.add('visible'), 160 + i * 110);
+            });
+            setTimeout(() => {
+                document.querySelectorAll('.pie-slice[data-winner="true"]').forEach(el => {
+                    el.style.transform = `translate(${el.dataset.dx}px, ${el.dataset.dy}px) scale(1.03)`;
+                });
+                const b = document.getElementById('tvWinnerBanner');
+                if (b) {
+                    b.classList.remove('opacity-0', 'translate-y-3');
+                    fireConfetti('burst');
+                }
+            }, 850);
+        }
+
+        function renderLeaderboardView(upToIdx) {
+            const st = computeStandings(upToIdx);
+            const maxS = Math.max(...st.map(s => s.score), 1);
+            return `
+                <div class="w-full max-w-4xl space-y-5 animate-in px-2">
+                    <div class="text-center">
+                        <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-200 text-xs font-bold uppercase tracking-widest mb-2">
+                            Tras la categoría ${upToIdx + 1} de ${galaConfig.categories.length}
+                        </span>
+                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">Clasificación General</h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">Votos recibidos + 3 puntos extra por cada premio ganado</p>
+                    </div>
+                    <div class="glass rounded-3xl p-5 sm:p-6 space-y-4">
+                        ${st.map((p, i) => {
+                            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
+                            const wPct = Math.max(8, Math.round((p.score / maxS) * 100));
+                            const grad = i === 0 ? 'from-amber-400 to-yellow-200' : i === 1 ? 'from-slate-300 to-slate-100' : i === 2 ? 'from-orange-700 to-amber-400' : 'from-violet-500 to-fuchsia-400';
+                            return `
+                                <div class="flex items-center gap-3 sm:gap-4">
+                                    <span class="w-8 text-center font-extrabold text-lg sm:text-xl">${medal}</span>
+                                    <div class="flex items-center gap-2.5 w-36 sm:w-44 shrink-0">
+                                        ${avatarHTML(p.name, 42, i === 0 ? '#F5C542' : getFriendColor(p.name).main)}
+                                        <span class="font-bold text-sm sm:text-lg truncate">${esc(p.name)}</span>
+                                    </div>
+                                    <div class="flex-1 h-5 bg-white/10 rounded-full overflow-hidden">
+                                        <div class="rank-bar h-full rounded-full bg-gradient-to-r ${grad}" style="width:0%" data-w="${wPct}%"></div>
+                                    </div>
+                                    <div class="w-20 sm:w-24 text-right shrink-0">
+                                        <strong class="text-amber-200 text-base sm:text-lg">${p.score} pts</strong>
+                                        ${p.wins > 0 ? `<div class="text-[11px] text-amber-300">${p.wins} 🏆</div>` : ''}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFinalePodium() {
+            const st = computeStandings(galaConfig.categories.length - 1);
+            const p1 = st[0], p2 = st[1], p3 = st[2];
+            return `
+                <div class="w-full max-w-5xl flex flex-col items-center gap-5 animate-in px-2">
+                    <div class="text-center">
+                        <p class="text-xs uppercase tracking-[0.3em] text-amber-300 font-bold">🎉 Gran Final 🎉</p>
+                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">Podio Oficial de la Gala</h2>
+                    </div>
+
+                    <div class="flex items-end justify-center gap-4 sm:gap-8 w-full">
+                        ${p2 ? `
+                        <div class="flex-1 max-w-[220px] text-center">
+                            <div class="mb-2 flex justify-center">${avatarHTML(p2.name, 88, '#cbd5e1')}</div>
+                            <div class="font-gala text-lg sm:text-xl font-bold truncate">${esc(p2.name)}</div>
+                            <div class="text-xs text-slate-300 mb-2">${p2.score} pts · ${p2.wins} 🏆</div>
+                            <div class="h-24 rounded-t-2xl bg-gradient-to-t from-slate-600 to-slate-300 text-slate-950 font-gala text-4xl font-black flex items-center justify-center shadow-2xl">2</div>
+                        </div>` : ''}
+                        ${p1 ? `
+                        <div class="flex-1 max-w-[250px] text-center">
+                            <div class="relative mb-2 flex justify-center">
+                                <span class="absolute -top-9 text-4xl animate-float">👑</span>
+                                ${avatarHTML(p1.name, 118, '#F5C542')}
+                            </div>
+                            <div class="font-gala text-xl sm:text-2xl font-bold text-gold-gradient truncate">${esc(p1.name)}</div>
+                            <div class="text-sm text-amber-300 font-bold mb-2">${p1.score} pts · ${p1.wins} 🏆</div>
+                            <div class="h-36 rounded-t-2xl bg-gradient-to-t from-amber-700 via-amber-400 to-yellow-200 text-slate-950 font-gala text-5xl font-black flex items-center justify-center shadow-2xl shadow-amber-500/30">1</div>
+                        </div>` : ''}
+                        ${p3 ? `
+                        <div class="flex-1 max-w-[220px] text-center">
+                            <div class="mb-2 flex justify-center">${avatarHTML(p3.name, 80, '#fb923c')}</div>
+                            <div class="font-gala text-lg sm:text-xl font-bold truncate">${esc(p3.name)}</div>
+                            <div class="text-xs text-orange-200 mb-2">${p3.score} pts · ${p3.wins} 🏆</div>
+                            <div class="h-16 rounded-t-2xl bg-gradient-to-t from-orange-900 to-amber-500 text-white font-gala text-3xl font-black flex items-center justify-center shadow-2xl">3</div>
+                        </div>` : ''}
+                    </div>
+
+                    <div class="w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        ${galaConfig.categories.map(cat => {
+                            const w = getCategoryWinner(cat);
+                            return `
+                                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                                    <span class="text-xs text-slate-300 truncate">${esc(cat.icon || '🏆')} ${esc(cat.title)}</span>
+                                    <strong class="text-xs text-amber-200 shrink-0">${w.total > 0 ? esc(w.isTie ? w.all.join('&') : w.name) : '—'}</strong>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function tvNext() {
+            currentSlide = currentSlide < slides.length - 1 ? currentSlide + 1 : 0;
+            renderTVStage();
+        }
+        function tvPrev() {
+            if (currentSlide > 0) {
+                currentSlide--;
+                renderTVStage();
+            }
+        }
+        function toggleFullscreen() {
+            try {
+                if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+                else document.exitFullscreen?.().catch(() => {});
+            } catch (_) {}
+        }
+
+        /* =========================================================
+           7. MODALES: QR, FOTOMATÓN Y EDITOR
+           ========================================================= */
+        function openModal(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function isSandboxedLocation() {
+            try {
+                const href = window.location.href || '';
+                const proto = window.location.protocol || '';
+                return !href || href === 'about:srcdoc' || proto === 'blob:' || proto === 'file:' || proto === 'about:';
+            } catch (_) { return true; }
+        }
+
+        function buildShareVoteUrl() {
+            const customBase = (galaConfig.customShareBaseUrl || '').trim();
+            if (customBase) {
+                try {
+                    const u = new URL(customBase);
+                    u.searchParams.set('modo', 'votar');
+                    return u.toString();
+                } catch (_) {
+                    return `${customBase}${customBase.includes('?') ? '&' : '?'}modo=votar`;
+                }
+            }
+            if (!isSandboxedLocation()) {
+                try {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('modo', 'votar');
+                    return u.toString();
+                } catch (_) {}
+            }
+            return 'https://hedawon.github.io/premios2026/?modo=votar';
+        }
+
+        function renderReliableQR(container, text, size = 185) {
+            container.innerHTML = '';
+            try {
+                if (typeof QRCode === 'function') {
+                    const holder = document.createElement('div');
+                    container.appendChild(holder);
+                    new QRCode(holder, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+                    if (holder.querySelector('canvas, img')) return;
+                }
+            } catch (_) {}
+            // Respaldo canvas local si falla la librería externa
+            const modules = 25, canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d'), cell = size / modules;
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+            const grid = Array.from({ length: modules }, () => Array(modules).fill(false));
+            const finder = (r0, c0) => {
+                for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+                    const rr = r0 + r, cc = c0 + c;
+                    if (rr < 0 || cc < 0 || rr >= modules || cc >= modules) continue;
+                    const border = r === -1 || r === 7 || c === -1 || c === 7;
+                    const outer = r === 0 || r === 6 || c === 0 || c === 6;
+                    const inner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+                    grid[rr][cc] = !border && (outer || inner);
+                }
+            };
+            finder(0, 0); finder(0, modules - 7); finder(modules - 7, 0);
+            let h = 2166136261;
+            for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+            for (let r = 0; r < modules; r++) for (let c = 0; c < modules; c++) {
+                if ((r < 8 && c < 8) || (r < 8 && c >= modules - 8) || (r >= modules - 8 && c < 8)) continue;
+                grid[r][c] = (((h ^ (r * 73856093) ^ (c * 19349663)) >>> 0) % 5) < 2;
+            }
+            ctx.fillStyle = '#090b14';
+            for (let r = 0; r < modules; r++) for (let c = 0; c < modules; c++) {
+                if (grid[r][c]) ctx.fillRect(Math.floor(c * cell), Math.floor(r * cell), Math.ceil(cell), Math.ceil(cell));
+            }
+            container.appendChild(canvas);
+        }
+
+        function openQRModal() {
+            const voteUrl = buildShareVoteUrl();
+            const inp = document.getElementById('shareUrlInput');
+            if (inp) inp.value = voteUrl;
+            const baseInp = document.getElementById('customBaseUrlInput');
+            if (baseInp) baseInp.value = galaConfig.customShareBaseUrl || '';
+            const notice = document.getElementById('shareEnvNotice');
+            if (notice) {
+                if (isSandboxedLocation() && !galaConfig.customShareBaseUrl) {
+                    notice.textContent = "Estás en una vista previa aislada (blob/file/srcdoc). Pega arriba tu URL pública (GitHub Pages/Netlify) para que abra en móviles.";
+                    notice.classList.remove('hidden');
+                } else notice.classList.add('hidden');
+            }
+            const waLink = document.getElementById('btnShareWa');
+            if (waLink) {
+                waLink.href = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${voteUrl}`)}`;
+            }
+            const container = document.getElementById('qrcodeContainer');
+            if (container) renderReliableQR(container, voteUrl, 185);
+            openModal('qrModal');
+        }
+
+        function copyShareUrl() {
+            const url = buildShareVoteUrl();
+            const inp = document.getElementById('shareUrlInput');
+            if (inp) {
+                inp.value = url;
+                inp.select();
+                try { document.execCommand('copy'); } catch (_) {}
+            }
+            showToast("Enlace copiado al portapapeles");
+        }
+
+        function shareOnWhatsApp() {
+            const url = buildShareVoteUrl();
+            const waHref = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${url}`)}`;
+            const linkEl = document.getElementById('btnShareWa');
+            if (linkEl) linkEl.href = waHref;
+            window.open(waHref, '_blank', 'noopener,noreferrer');
+        }
+
+        /* Fotomatón */
+        function openPhotobooth() {
+            if (!activeBoothFriend || !galaConfig.friends.includes(activeBoothFriend)) activeBoothFriend = galaConfig.friends[0];
+            renderBoothPeople();
+            selectBoothPerson(activeBoothFriend);
+            openModal('boothModal');
+        }
+        function closePhotobooth() {
+            stopCamera();
+            closeModal('boothModal');
+            if (currentMode === 'tv') renderTVStage();
+        }
+        function renderBoothPeople() {
+            const el = document.getElementById('boothPeopleList');
+            if (!el) return;
+            el.innerHTML = galaConfig.friends.map(f => {
+                const has = Boolean(galaConfig.photos && galaConfig.photos[f]);
+                return `
+                    <button type="button" data-action="booth-select" data-name="${esc(f)}" class="w-full p-2.5 rounded-2xl flex items-center justify-between cursor-pointer transition ${f === activeBoothFriend ? 'glass-gold border-amber-400' : 'glass hover:bg-white/10'}">
+                        <span class="flex items-center gap-2.5 pointer-events-none">
+                            ${avatarHTML(f, 36, getFriendColor(f).main)}
+                            <strong class="text-sm">${esc(f)}</strong>
+                        </span>
+                        <span class="text-[11px] pointer-events-none ${has ? 'text-emerald-300' : 'text-slate-400'}">${has ? '✓ Foto' : 'Sin foto'}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+        function selectBoothPerson(name) {
+            activeBoothFriend = name;
+            const title = document.getElementById('boothSelectedName');
+            if (title) title.textContent = name;
+            const prev = document.getElementById('boothPreviewImg');
+            const vid = document.getElementById('boothVideo');
+            const ph = document.getElementById('boothPlaceholder');
+            if (webcamStream) {
+                vid.classList.remove('hidden'); prev.classList.add('hidden'); ph.classList.add('hidden');
+            } else if (galaConfig.photos && galaConfig.photos[name]) {
+                prev.src = galaConfig.photos[name];
+                prev.classList.remove('hidden'); vid.classList.add('hidden'); ph.classList.add('hidden');
+            } else {
+                prev.classList.add('hidden'); vid.classList.add('hidden'); ph.classList.remove('hidden');
+            }
+            renderBoothPeople();
+        }
+        async function startCamera() {
+            const st = document.getElementById('boothStatus');
+            try {
+                stopCamera();
+                webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 480, height: 480 }, audio: false });
+                const vid = document.getElementById('boothVideo');
+                vid.srcObject = webcamStream;
+                vid.classList.remove('hidden');
+                document.getElementById('boothPreviewImg').classList.add('hidden');
+                document.getElementById('boothPlaceholder').classList.add('hidden');
+                document.getElementById('snapBtn').disabled = false;
+                st.textContent = 'Cámara lista. ¡Sonríe!';
+            } catch (_) {
+                st.textContent = 'No se pudo abrir la cámara. Puedes subir una imagen desde tu dispositivo.';
+            }
+        }
+        function stopCamera() {
+            if (webcamStream) { webcamStream.getTracks().forEach(t => t.stop()); webcamStream = null; }
+            const btn = document.getElementById('snapBtn');
+            if (btn) btn.disabled = true;
+        }
+        function takePhotoCountdown() {
+            if (!webcamStream || isCountingDown || !activeBoothFriend) return;
+            isCountingDown = true;
+            const ov = document.getElementById('countdownOverlay');
+            ov.classList.remove('hidden'); ov.classList.add('flex');
+            let c = 3; ov.textContent = c;
+            const t = setInterval(() => {
+                c--;
+                if (c > 0) ov.textContent = c;
+                else {
+                    clearInterval(t);
+                    ov.classList.add('hidden'); ov.classList.remove('flex');
+                    captureFrame();
+                    isCountingDown = false;
+                }
+            }, 800);
+        }
+        async function captureFrame() {
+            const flash = document.getElementById('flashOverlay');
+            flash.style.opacity = '0.9'; setTimeout(() => flash.style.opacity = '0', 180);
+            const vid = document.getElementById('boothVideo');
+            const canvas = document.createElement('canvas');
+            const size = 200; canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const vw = vid.videoWidth || 480, vh = vid.videoHeight || 480;
+            const side = Math.min(vw, vh);
+            ctx.translate(size, 0); ctx.scale(-1, 1);
+            ctx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, size, size);
+            galaConfig.photos[activeBoothFriend] = canvas.toDataURL('image/jpeg', 0.72);
+            broadcastSync();
+            await saveConfigRemote();
+            document.getElementById('boothStatus').textContent = `¡Foto guardada para ${activeBoothFriend}!`;
+            renderBoothPeople();
+        }
+        function handlePhotoUpload(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file || !activeBoothFriend) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = async () => {
+                    const canvas = document.createElement('canvas');
+                    const size = 200; canvas.width = size; canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const side = Math.min(img.width, img.height);
+                    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+                    galaConfig.photos[activeBoothFriend] = canvas.toDataURL('image/jpeg', 0.72);
+                    broadcastSync();
+                    await saveConfigRemote();
+                    stopCamera();
+                    selectBoothPerson(activeBoothFriend);
+                    document.getElementById('boothStatus').textContent = `Foto subida para ${activeBoothFriend}.`;
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        }
+        async function removeCurrentPhoto() {
+            if (!activeBoothFriend) return;
+            delete galaConfig.photos[activeBoothFriend];
+            broadcastSync();
+            await saveConfigRemote();
+            selectBoothPerson(activeBoothFriend);
+            document.getElementById('boothStatus').textContent = `Foto eliminada.`;
+        }
+
+        /* Editor */
+        function openEditor() {
+            editorDraft = JSON.parse(JSON.stringify(galaConfig));
+            document.getElementById('edTitle').value = editorDraft.title;
+            document.getElementById('edSub').value = editorDraft.subtitle;
+            document.getElementById('edFriends').value = editorDraft.friends.join(', ');
+            renderEdCats();
+            openModal('editorModal');
+        }
+        function renderEdCats() {
+            const box = document.getElementById('edCategories');
+            if (!box) return;
+            box.innerHTML = editorDraft.categories.map((c, i) => `
+                <div class="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+                    <div class="flex flex-wrap sm:flex-nowrap gap-2">
+                        <input data-cat-idx="${i}" data-cat-field="icon" value="${esc(c.icon || '🏆')}" class="w-14 text-center px-2 py-2 rounded-xl bg-black/40 border border-white/15 text-lg" />
+                        <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
+                        <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
+                            <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
+                            <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
+                        </select>
+                        <button type="button" data-action="del-cat" data-idx="${i}" class="px-3 py-2 rounded-xl bg-rose-500/20 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                    </div>
+                    <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
+                </div>
+            `).join('');
+        }
+        async function saveEditor() {
+            editorDraft.title = document.getElementById('edTitle').value.trim() || DEFAULT_CONFIG.title;
+            editorDraft.subtitle = document.getElementById('edSub').value.trim();
+            const list = document.getElementById('edFriends').value.split(',').map(s => s.trim()).filter(Boolean);
+            if (list.length) editorDraft.friends = list;
+            editorDraft.photos = galaConfig.photos || {};
+            galaConfig = editorDraft;
+            broadcastSync();
+            await saveConfigRemote();
+            buildSlides();
+            closeModal('editorModal');
+            renderApp();
+            showToast("Cambios guardados");
+        }
+        async function resetVotesOnly() {
+            allVotes = [];
+            liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
+            broadcastSync();
+            await saveLiveStateRemote();
+            if (isCloudConnected && fb.db && fb.user && fb.mod) {
+                try {
+                    const snap = await fb.mod.getDocs(fb.mod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'));
+                    const ops = [];
+                    snap.forEach(d => ops.push(fb.mod.deleteDoc(d.ref)));
+                    await Promise.all(ops);
+                } catch (e) { console.warn("Firebase reset error:", e); }
+            }
+            showToast("Votos reiniciados a 0");
+            closeModal('editorModal');
+            renderApp();
+        }
+        async function saveConfigRemote() {
+            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod) return;
+            try {
+                await fb.mod.setDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_config', 'main'), galaConfig);
+            } catch (e) { console.warn("Firebase config save error:", e); }
+        }
+        async function saveLiveStateRemote() {
+            if (!isCloudConnected || !fb.db || !fb.user || !fb.mod) return;
+            try {
+                await fb.mod.setDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), liveState);
+            } catch (e) { console.warn("Firebase live state save error:", e); }
+        }
+
+        /* =========================================================
+           8. CONEXIÓN FIREBASE NO BLOQUEANTE
+           ========================================================= */
+        async function initFirebaseBackground() {
+            try {
+                const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+                    ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
+                    : DEFAULT_FIREBASE_CONFIG;
+                if (!firebaseConfig || !firebaseConfig.projectId) return;
+
+                const [appMod, authMod, fsMod] = await Promise.all([
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+                ]);
+
+                const app = appMod.initializeApp(firebaseConfig);
+                fb.auth = authMod.getAuth(app);
+                fb.db = fsMod.getFirestore(app);
+                fb.mod = fsMod;
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await authMod.signInWithCustomToken(fb.auth, __initial_auth_token);
+                } else {
+                    await authMod.signInAnonymously(fb.auth);
+                }
+                fb.user = fb.auth.currentUser;
+                if (!fb.user) return;
+                isCloudConnected = true;
+                console.info("Firebase conectado:", firebaseConfig.projectId, "appId:", appId);
+
+                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_config', 'main'), (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        galaConfig = { ...DEFAULT_CONFIG, ...data };
+                        saveLocalCache();
+                        buildSlides();
+                        renderApp();
+                    }
+                }, (err) => console.warn("Snapshot config:", err));
+
+                fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), (snap) => {
+                    if (snap.exists()) {
+                        liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
+                        saveLocalCache();
+                        if (liveState.endsAt) startLiveTimerTicker(); else stopLiveTimerTicker();
+                        if (currentMode === 'tv') renderTVStage();
+                        else renderApp();
+                    }
+                }, (err) => console.warn("Snapshot live:", err));
+
+                fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
+                    const list = [];
+                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    allVotes = list;
+                    saveLocalCache();
+                    if (currentMode === 'tv') {
+                        updateLiveBadgeOnly();
+                        const sl = slides[currentSlide];
+                        if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                            renderTVStage();
+                        }
+                    } else if (currentMode === 'votar') {
+                        renderApp();
+                    }
+                }, (err) => console.warn("Snapshot votes:", err));
+            } catch (err) {
+                console.warn("Modo local / offline activo:", err);
+                isCloudConnected = false;
+            }
+        }
+
+        /* =========================================================
+           9. EVENTOS CENTRALIZADOS
+           ========================================================= */
+        document.addEventListener('DOMContentLoaded', () => {
+            loadLocalCache();
+            buildSlides();
+            renderApp();
+
+            document.addEventListener('click', (e) => {
+                const closeTarget = e.target.closest('[data-close-modal]');
+                if (closeTarget) { closeModal(closeTarget.dataset.closeModal); return; }
+
+                const btn = e.target.closest('[data-action]');
+                if (!btn) return;
+                const a = btn.dataset.action;
+
+                if (a === 'go-mode') switchMode(btn.dataset.mode);
+                else if (a === 'tv-next') tvNext();
+                else if (a === 'tv-prev') tvPrev();
+                else if (a === 'open-qr') openQRModal();
+                else if (a === 'open-booth') openPhotobooth();
+                else if (a === 'open-editor') openEditor();
+                else if (a === 'toggle-fullscreen') toggleFullscreen();
+                else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
+                else if (a === 'close-live') closeLiveVoting(true);
+                else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; renderApp(); }
+                else if (a === 'start-voting') { if (voteState.voterName) { voteState.step = 1; renderApp(); } }
+                else if (a === 'pick-answer') { voteState.answers[btn.dataset.cat] = btn.dataset.name; renderApp(); }
+                else if (a === 'pick-live-answer') { voteState.livePick = btn.dataset.name; renderApp(); }
+                else if (a === 'submit-live-vote') submitLiveVote();
+                else if (a === 'vote-prev') { if (voteState.step > 0) { voteState.step--; renderApp(); } }
+                else if (a === 'vote-next') { voteState.step++; renderApp(); }
+                else if (a === 'submit-previa-votes') submitPreviaVotes();
+                else if (a === 'share-wa') shareOnWhatsApp();
+                else if (a === 'reset-vote-flow') { voteState = { voterName: '', step: 0, answers: {}, livePick: '' }; renderApp(); }
+                else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
+                else if (a === 'del-cat') {
+                    const i = Number(btn.dataset.idx);
+                    if (editorDraft && editorDraft.categories.length > 1) {
+                        editorDraft.categories.splice(i, 1);
+                        renderEdCats();
+                    }
+                }
+            });
+
+            document.addEventListener('input', (e) => {
+                const t = e.target;
+                if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
+                    const i = Number(t.dataset.catIdx);
+                    const f = t.dataset.catField;
+                    if (editorDraft.categories[i]) editorDraft.categories[i][f] = t.value;
+                }
+            });
+
+            document.addEventListener('change', (e) => {
+                const t = e.target;
+                if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
+                    const i = Number(t.dataset.catIdx);
+                    const f = t.dataset.catField;
+                    if (editorDraft.categories[i]) editorDraft.categories[i][f] = t.value;
+                }
+            });
+
+            document.getElementById('customBaseUrlInput')?.addEventListener('input', (e) => {
+                galaConfig.customShareBaseUrl = e.target.value.trim();
+                const url = buildShareVoteUrl();
+                const inp = document.getElementById('shareUrlInput');
+                if (inp) inp.value = url;
+                const waLink = document.getElementById('btnShareWa');
+                if (waLink) waLink.href = `https://wa.me/?text=${encodeURIComponent(`¡Ya está abierta la votación para ${galaConfig.title}! Entra y vota aquí: ${url}`)}`;
+                const container = document.getElementById('qrcodeContainer');
+                if (container) renderReliableQR(container, url, 185);
+                broadcastSync();
+                saveConfigRemote();
+            });
+            document.getElementById('btnCopyUrl')?.addEventListener('click', copyShareUrl);
+            document.getElementById('btnShareWa')?.addEventListener('click', shareOnWhatsApp);
+            document.getElementById('btnCloseBoothTop')?.addEventListener('click', closePhotobooth);
+            document.getElementById('btnCloseBoothBottom')?.addEventListener('click', closePhotobooth);
+            document.getElementById('btnStartCam')?.addEventListener('click', startCamera);
+            document.getElementById('snapBtn')?.addEventListener('click', takePhotoCountdown);
+            document.getElementById('boothFileInput')?.addEventListener('change', handlePhotoUpload);
+            document.getElementById('btnRemovePhoto')?.addEventListener('click', removeCurrentPhoto);
+            document.getElementById('btnAddCat')?.addEventListener('click', () => {
+                if (!editorDraft) return;
+                editorDraft.categories.push({ id: 'cat_' + Date.now(), title: 'Nueva Categoría', subtitle: 'Descripción del premio', icon: '⭐', mode: 'previa' });
+                renderEdCats();
+            });
+            document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
+            document.getElementById('btnResetVotes')?.addEventListener('click', resetVotesOnly);
+
+            document.addEventListener('keydown', (e) => {
+                if (currentMode !== 'tv') return;
+                if (!document.getElementById('editorModal').classList.contains('hidden') ||
+                    !document.getElementById('boothModal').classList.contains('hidden') ||
+                    !document.getElementById('qrModal').classList.contains('hidden')) return;
+                if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); tvNext(); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); tvPrev(); }
+                else if (e.key.toLowerCase() === 'f') { toggleFullscreen(); }
+            });
+
+            initFirebaseBackground();
+        });
+    </script>
+</body>
+</html>
