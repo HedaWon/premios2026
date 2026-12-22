@@ -250,11 +250,21 @@
                     <input id="edFriends" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                 </div>
                 <div class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Categorías de Premios</h3>
-                        <button type="button" id="btnAddCat" class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-xs font-bold text-amber-200 cursor-pointer">+ Añadir categoría</button>
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Secciones de la Gala (en orden)</h3>
+                            <p class="text-[11px] text-slate-400">Crea y ordena las secciones primero; luego asigna cada pregunta a una sección.</p>
+                        </div>
+                        <button type="button" id="btnAddSection" class="px-3 py-1.5 rounded-lg bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-xs font-bold text-violet-200 cursor-pointer">+ Añadir sección</button>
                     </div>
-                    <div id="edCategories" class="space-y-3"></div>
+                    <div id="edSections" class="space-y-2"></div>
+                </div>
+                <div class="space-y-3 pt-2 border-t border-white/10">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Preguntas por Sección</h3>
+                        <button type="button" id="btnAddCat" class="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-xs font-bold text-amber-200 cursor-pointer">+ Añadir pregunta</button>
+                    </div>
+                    <div id="edCategories" class="space-y-4"></div>
                 </div>
             </div>
             <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex flex-wrap items-center justify-between gap-3">
@@ -349,11 +359,16 @@
             title: "Gala de Premios del Año",
             subtitle: "Edición Especial Carla & Joan • En Directo",
             friends: ["Carla", "Joan"],
+            sections: [
+                { id: "sec_1", name: "Previa · Calentamiento" },
+                { id: "sec_2", name: "Previa · Humor" },
+                { id: "sec_3", name: "En Vivo · Gran Noche" }
+            ],
             categories: [
-                { id: "cat_1", title: "Premio al Más Puntual", subtitle: "Por llegar siempre cuando ya hemos pedido la segunda ronda.", icon: "⏰", iconImage: "", section: "Previa · Calentamiento", animation: "fade-up", mode: "previa" },
-                { id: "cat_2", title: "Mejor Meme del Año", subtitle: "Responsable oficial de reventar el grupo de WhatsApp a las 3 AM.", icon: "😂", iconImage: "", section: "Previa · Humor", animation: "bounce-in", mode: "previa" },
-                { id: "cat_3", title: "Rey o Reina de la Fiesta", subtitle: "¡Votación en vivo! Última persona en salir del local.", icon: "🪩", iconImage: "", section: "En Vivo · Gran Noche", animation: "zoom-in", mode: "vivo" },
-                { id: "cat_4", title: "Premio al Más Drama", subtitle: "¡Votación en vivo! Porque una anécdota siempre merece una trilogía.", icon: "🎭", iconImage: "", section: "En Vivo · Especiales", animation: "flip-in", mode: "vivo" }
+                { id: "cat_1", title: "Premio al Más Puntual", subtitle: "Por llegar siempre cuando ya hemos pedido la segunda ronda.", icon: "⏰", iconImage: "", sectionId: "sec_1", section: "Previa · Calentamiento", animation: "fade-up", mode: "previa" },
+                { id: "cat_2", title: "Mejor Meme del Año", subtitle: "Responsable oficial de reventar el grupo de WhatsApp a las 3 AM.", icon: "😂", iconImage: "", sectionId: "sec_2", section: "Previa · Humor", animation: "bounce-in", mode: "previa" },
+                { id: "cat_3", title: "Rey o Reina de la Fiesta", subtitle: "¡Votación en vivo! Última persona en salir del local.", icon: "🪩", iconImage: "", sectionId: "sec_3", section: "En Vivo · Gran Noche", animation: "zoom-in", mode: "vivo" },
+                { id: "cat_4", title: "Premio al Más Drama", subtitle: "¡Votación en vivo! Porque una anécdota siempre merece una trilogía.", icon: "🎭", iconImage: "", sectionId: "sec_3", section: "En Vivo · Gran Noche", animation: "flip-in", mode: "vivo" }
             ],
             photos: {},
             customShareBaseUrl: ""
@@ -478,7 +493,55 @@
             const parts = String(name || '?').trim().split(/\s+/);
             return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
         }
-        function getCatSection(cat) {
+        function ensureSections(cfg) {
+            if (!cfg) return;
+            if (!Array.isArray(cfg.sections)) cfg.sections = [];
+            if (!Array.isArray(cfg.categories)) cfg.categories = [];
+
+            if (cfg.sections.length === 0) {
+                const seen = new Map();
+                cfg.categories.forEach(c => {
+                    const name = String(c?.section || '').trim() || 'General';
+                    if (!seen.has(name)) {
+                        const sec = { id: 'sec_' + (seen.size + 1) + '_' + Date.now().toString(36).slice(-3), name };
+                        seen.set(name, sec.id);
+                        cfg.sections.push(sec);
+                    }
+                    c.sectionId = seen.get(name);
+                    c.section = name;
+                });
+                if (cfg.sections.length === 0) {
+                    cfg.sections.push({ id: 'sec_default', name: 'General' });
+                }
+            }
+
+            const validIds = new Set(cfg.sections.map(s => s.id));
+            const nameToId = new Map(cfg.sections.map(s => [String(s.name || '').trim(), s.id]));
+            const fallbackSec = cfg.sections[0];
+
+            cfg.categories.forEach(c => {
+                if (!c.sectionId || !validIds.has(c.sectionId)) {
+                    const byName = nameToId.get(String(c.section || '').trim());
+                    c.sectionId = byName || fallbackSec.id;
+                }
+                const matched = cfg.sections.find(s => s.id === c.sectionId) || fallbackSec;
+                c.section = matched.name;
+            });
+        }
+        function sortCategoriesBySections(cfg) {
+            ensureSections(cfg);
+            const orderMap = new Map(cfg.sections.map((s, idx) => [s.id, idx]));
+            cfg.categories.sort((a, b) => {
+                const ia = orderMap.has(a.sectionId) ? orderMap.get(a.sectionId) : 9999;
+                const ib = orderMap.has(b.sectionId) ? orderMap.get(b.sectionId) : 9999;
+                return ia - ib;
+            });
+        }
+        function getCatSection(cat, cfg = galaConfig) {
+            if (cfg && Array.isArray(cfg.sections) && cat?.sectionId) {
+                const sec = cfg.sections.find(s => s.id === cat.sectionId);
+                if (sec && String(sec.name || '').trim()) return sec.name.trim();
+            }
             return String(cat?.section || '').trim() || 'General';
         }
         function catAnimClass(cat) {
@@ -1034,17 +1097,19 @@
            6. MODO TV (16:9 WIDESCREEN)
            ========================================================= */
         function buildSlides() {
+            ensureSections(galaConfig);
+            sortCategoriesBySections(galaConfig);
             slides = [{ type: 'intro' }];
-            let lastSection = null;
+            let lastSectionId = null;
             const sectionOrder = [];
-            galaConfig.categories.forEach((cat) => {
-                const sec = getCatSection(cat);
-                if (sec !== lastSection) {
-                    sectionOrder.push(sec);
-                    slides.push({ type: 'section-intro', sectionName: sec, sectionIdx: sectionOrder.length });
-                    lastSection = sec;
+            galaConfig.categories.forEach((cat, catIdx) => {
+                const secId = cat.sectionId || getCatSection(cat);
+                const secName = getCatSection(cat);
+                if (secId !== lastSectionId) {
+                    sectionOrder.push(secName);
+                    slides.push({ type: 'section-intro', sectionId: secId, sectionName: secName, sectionIdx: sectionOrder.length });
+                    lastSectionId = secId;
                 }
-                const catIdx = galaConfig.categories.indexOf(cat);
                 slides.push({ type: 'cat-intro', catIdx });
                 slides.push({ type: 'cat-chart', catIdx });
                 slides.push({ type: 'leaderboard', catIdx });
@@ -1783,62 +1848,156 @@
         function openEditor() {
             if (!requireAdmin('editor')) return;
             editorDraft = JSON.parse(JSON.stringify(galaConfig));
+            ensureSections(editorDraft);
             document.getElementById('edTitle').value = editorDraft.title;
             document.getElementById('edSub').value = editorDraft.subtitle;
             document.getElementById('edFriends').value = editorDraft.friends.join(', ');
+            renderEdSections();
             renderEdCats();
             openModal('editorModal');
         }
-        function renderEdCats() {
-            const box = document.getElementById('edCategories');
-            if (!box) return;
-            const sections = [...new Set(editorDraft.categories.map(c => getCatSection(c)))];
-            const datalistHTML = `<datalist id="sectionSuggestions">${sections.map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist>`;
-            box.innerHTML = datalistHTML + editorDraft.categories.map((c, i) => {
-                const iconVal = c.icon || '🏆';
-                const hasCustomEmoji = !ICON_PRESETS.includes(iconVal);
-                const iconOpts = [
-                    ...(hasCustomEmoji ? [iconVal] : []),
-                    ...ICON_PRESETS
-                ].map(em => `<option value="${esc(em)}" ${iconVal === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
-                const animVal = c.animation || 'fade-up';
-                const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
-
+        function renderEdSections() {
+            const box = document.getElementById('edSections');
+            if (!box || !editorDraft) return;
+            ensureSections(editorDraft);
+            box.innerHTML = editorDraft.sections.map((s, sIdx) => {
+                const count = editorDraft.categories.filter(c => c.sectionId === s.id).length;
                 return `
-                <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
-                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                        <div class="w-10 h-10 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
-                            ${catIconHTML(c, 36)}
-                        </div>
-                        <select data-cat-idx="${i}" data-cat-field="icon" title="Elegir icono" class="px-2 py-2 rounded-xl bg-black/60 border border-white/15 text-lg cursor-pointer">
-                            ${iconOpts}
-                        </select>
-                        <label title="Subir imagen personalizada" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1">
-                            🖼️ Imagen
-                            <input type="file" accept="image/*" data-cat-img-idx="${i}" class="hidden" />
-                        </label>
-                        ${c.iconImage ? `<button type="button" data-action="clear-cat-img" data-idx="${i}" title="Quitar imagen" class="px-2 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>` : ''}
-                        <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título de la pregunta" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
-                        <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
-                            <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
-                            <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
-                        </select>
-                        <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                    <div class="flex items-center gap-2 p-2 rounded-2xl bg-violet-500/10 border border-violet-400/25">
+                        <span class="w-7 h-7 rounded-lg bg-violet-500/30 border border-violet-400/40 text-violet-100 text-xs font-extrabold flex items-center justify-center shrink-0">${sIdx + 1}</span>
+                        <input data-sec-idx="${sIdx}" value="${esc(s.name)}" placeholder="Nombre de la sección" class="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400" />
+                        <span class="hidden sm:inline-block px-2 py-1 rounded-lg bg-black/30 text-[11px] text-slate-300 shrink-0">${count} ${count === 1 ? 'pregunta' : 'preguntas'}</span>
+                        <button type="button" data-action="sec-up" data-idx="${sIdx}" ${sIdx === 0 ? 'disabled' : ''} title="Subir sección" class="px-2.5 py-1.5 rounded-lg glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↑</button>
+                        <button type="button" data-action="sec-down" data-idx="${sIdx}" ${sIdx === editorDraft.sections.length - 1 ? 'disabled' : ''} title="Bajar sección" class="px-2.5 py-1.5 rounded-lg glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↓</button>
+                        <button type="button" data-action="del-sec" data-idx="${sIdx}" title="Borrar sección" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
                     </div>
-                    <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">Sección:</span>
-                            <input list="sectionSuggestions" data-cat-idx="${i}" data-cat-field="section" value="${esc(c.section || '')}" placeholder="Ej. Humor, Fiesta, Final..." class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-amber-100" />
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
-                            <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
-                                ${animOpts}
-                            </select>
-                        </div>
+                `;
+            }).join('');
+        }
+        function moveSection(idx, dir) {
+            if (!editorDraft) return;
+            const target = idx + dir;
+            if (target < 0 || target >= editorDraft.sections.length) return;
+            const tmp = editorDraft.sections[idx];
+            editorDraft.sections[idx] = editorDraft.sections[target];
+            editorDraft.sections[target] = tmp;
+            renderEdSections();
+            renderEdCats();
+        }
+        function deleteSection(idx) {
+            if (!editorDraft) return;
+            if (editorDraft.sections.length <= 1) {
+                showToast("Debe haber al menos una sección en la gala");
+                return;
+            }
+            const removed = editorDraft.sections[idx];
+            editorDraft.sections.splice(idx, 1);
+            const fallback = editorDraft.sections[0];
+            let moved = 0;
+            editorDraft.categories.forEach(c => {
+                if (c.sectionId === removed.id) {
+                    c.sectionId = fallback.id;
+                    c.section = fallback.name;
+                    moved++;
+                }
+            });
+            renderEdSections();
+            renderEdCats();
+            showToast(moved > 0 ? `Sección eliminada (${moved} ${moved === 1 ? 'pregunta movida' : 'preguntas movidas'} a "${fallback.name}")` : "Sección eliminada");
+        }
+        function addCategoryInSection(sectionId) {
+            if (!editorDraft) return;
+            ensureSections(editorDraft);
+            const sec = editorDraft.sections.find(s => s.id === sectionId) || editorDraft.sections[0];
+            editorDraft.categories.push({
+                id: 'cat_' + Date.now(),
+                title: 'Nueva Pregunta',
+                subtitle: 'Descripción del premio',
+                icon: '⭐',
+                iconImage: '',
+                sectionId: sec.id,
+                section: sec.name,
+                animation: 'fade-up',
+                mode: 'previa'
+            });
+            renderEdSections();
+            renderEdCats();
+        }
+        function renderEdCatCard(c, i) {
+            const iconVal = c.icon || '🏆';
+            const hasCustomEmoji = !ICON_PRESETS.includes(iconVal);
+            const iconOpts = [
+                ...(hasCustomEmoji ? [iconVal] : []),
+                ...ICON_PRESETS
+            ].map(em => `<option value="${esc(em)}" ${iconVal === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
+            const animVal = c.animation || 'fade-up';
+            const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
+            const secOpts = editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
+
+            return `
+            <div class="p-3.5 rounded-2xl bg-black/25 border border-white/10 space-y-2.5">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <div class="w-10 h-10 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+                        ${catIconHTML(c, 36)}
+                    </div>
+                    <select data-cat-idx="${i}" data-cat-field="icon" title="Elegir icono" class="px-2 py-2 rounded-xl bg-black/60 border border-white/15 text-lg cursor-pointer">
+                        ${iconOpts}
+                    </select>
+                    <label title="Subir imagen personalizada" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1">
+                        🖼️ Imagen
+                        <input type="file" accept="image/*" data-cat-img-idx="${i}" class="hidden" />
+                    </label>
+                    ${c.iconImage ? `<button type="button" data-action="clear-cat-img" data-idx="${i}" title="Quitar imagen" class="px-2 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>` : ''}
+                    <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título de la pregunta" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
+                    <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
+                        <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
+                        <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
+                    </select>
+                    <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                </div>
+                <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">Sección:</span>
+                        <select data-cat-idx="${i}" data-cat-field="sectionId" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-100 cursor-pointer">
+                            ${secOpts}
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
+                        <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                            ${animOpts}
+                        </select>
                     </div>
                 </div>
+            </div>
+            `;
+        }
+        function renderEdCats() {
+            const box = document.getElementById('edCategories');
+            if (!box || !editorDraft) return;
+            ensureSections(editorDraft);
+            box.innerHTML = editorDraft.sections.map((sec, sIdx) => {
+                const items = editorDraft.categories
+                    .map((c, idx) => ({ c, idx }))
+                    .filter(item => item.c.sectionId === sec.id);
+                return `
+                    <div class="rounded-2xl border border-amber-400/25 bg-white/[0.03] overflow-hidden">
+                        <div class="px-4 py-2.5 bg-gradient-to-r from-amber-400/15 to-violet-500/15 border-b border-white/10 flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="px-2 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold shrink-0">Sección ${sIdx + 1}</span>
+                                <span class="font-gala text-base font-bold text-gold-gradient truncate">${esc(sec.name || 'Sin nombre')}</span>
+                                <span class="text-[11px] text-slate-300 shrink-0">(${items.length})</span>
+                            </div>
+                            <button type="button" data-action="add-cat-in-section" data-sec-id="${esc(sec.id)}" class="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-[11px] font-bold text-amber-200 cursor-pointer shrink-0">+ Añadir aquí</button>
+                        </div>
+                        <div class="p-3 space-y-2.5">
+                            ${items.length
+                                ? items.map(({ c, idx }) => renderEdCatCard(c, idx)).join('')
+                                : `<div class="text-xs text-slate-400 text-center py-3 italic">Sin preguntas en esta sección todavía.</div>`
+                            }
+                        </div>
+                    </div>
                 `;
             }).join('');
         }
@@ -1883,6 +2042,7 @@
         function confirmDeleteCategory() {
             if (pendingDeleteCatIdx !== null && editorDraft && editorDraft.categories.length > 1) {
                 editorDraft.categories.splice(pendingDeleteCatIdx, 1);
+                renderEdSections();
                 renderEdCats();
                 showToast("Pregunta eliminada (pulsa Guardar cambios)");
             }
@@ -1896,6 +2056,7 @@
             const list = document.getElementById('edFriends').value.split(',').map(s => s.trim()).filter(Boolean);
             if (list.length) editorDraft.friends = list;
             editorDraft.photos = galaConfig.photos || {};
+            sortCategoriesBySections(editorDraft);
             galaConfig = editorDraft;
             broadcastSync();
             await saveConfigRemote();
@@ -2093,6 +2254,10 @@
                 else if (a === 'reset-vote-flow') { voteState = { voterName: '', step: 0, answers: {}, livePick: '' }; renderApp(); }
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
                 else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
+                else if (a === 'sec-up') moveSection(Number(btn.dataset.idx), -1);
+                else if (a === 'sec-down') moveSection(Number(btn.dataset.idx), 1);
+                else if (a === 'del-sec') deleteSection(Number(btn.dataset.idx));
+                else if (a === 'add-cat-in-section') addCategoryInSection(btn.dataset.secId);
                 else if (a === 'clear-cat-img') {
                     const i = Number(btn.dataset.idx);
                     if (editorDraft && editorDraft.categories[i]) {
@@ -2104,6 +2269,17 @@
 
             document.addEventListener('input', (e) => {
                 const t = e.target;
+                if (t && t.dataset && t.dataset.secIdx !== undefined && editorDraft) {
+                    const sIdx = Number(t.dataset.secIdx);
+                    const sec = editorDraft.sections[sIdx];
+                    if (sec) {
+                        sec.name = t.value;
+                        editorDraft.categories.forEach(c => {
+                            if (c.sectionId === sec.id) c.section = sec.name;
+                        });
+                    }
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
                     const i = Number(t.dataset.catIdx);
                     const f = t.dataset.catField;
@@ -2113,6 +2289,10 @@
 
             document.addEventListener('change', (e) => {
                 const t = e.target;
+                if (t && t.dataset && t.dataset.secIdx !== undefined && editorDraft) {
+                    renderEdCats();
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catImgIdx !== undefined) {
                     const idx = Number(t.dataset.catImgIdx);
                     const file = t.files && t.files[0];
@@ -2128,6 +2308,12 @@
                         if (f === 'icon') {
                             editorDraft.categories[i].iconImage = '';
                             renderEdCats();
+                        } else if (f === 'sectionId') {
+                            const matched = editorDraft.sections.find(s => s.id === t.value);
+                            if (matched) editorDraft.categories[i].section = matched.name;
+                            renderEdSections();
+                            renderEdCats();
+                            showToast(`Movida a "${matched ? matched.name : 'sección'}"`);
                         }
                     }
                 }
@@ -2153,20 +2339,21 @@
             document.getElementById('snapBtn')?.addEventListener('click', takePhotoCountdown);
             document.getElementById('boothFileInput')?.addEventListener('change', handlePhotoUpload);
             document.getElementById('btnRemovePhoto')?.addEventListener('click', removeCurrentPhoto);
+            document.getElementById('btnAddSection')?.addEventListener('click', () => {
+                if (!editorDraft) return;
+                ensureSections(editorDraft);
+                const nextNum = editorDraft.sections.length + 1;
+                editorDraft.sections.push({
+                    id: 'sec_' + Date.now(),
+                    name: `Nueva Sección ${nextNum}`
+                });
+                renderEdSections();
+                renderEdCats();
+            });
             document.getElementById('btnAddCat')?.addEventListener('click', () => {
                 if (!editorDraft) return;
-                const nextNum = editorDraft.categories.length + 1;
-                editorDraft.categories.push({
-                    id: 'cat_' + Date.now(),
-                    title: 'Nueva Categoría',
-                    subtitle: 'Descripción del premio',
-                    icon: '⭐',
-                    iconImage: '',
-                    section: `Sección ${nextNum}`,
-                    animation: 'fade-up',
-                    mode: 'previa'
-                });
-                renderEdCats();
+                ensureSections(editorDraft);
+                addCategoryInSection(editorDraft.sections[0].id);
             });
             document.getElementById('btnConfirmDeleteCat')?.addEventListener('click', confirmDeleteCategory);
             document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
