@@ -95,6 +95,55 @@
             from { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateY(-18px); }
             to { opacity: 1; clip-path: inset(0 0 0% 0); transform: translateY(0); }
         }
+        @keyframes curtainLeftOpen {
+            0% { transform: translateX(0); opacity: 1; }
+            70% { transform: translateX(-85%); opacity: 1; }
+            100% { transform: translateX(-105%); opacity: 0; }
+        }
+        @keyframes curtainRightOpen {
+            0% { transform: translateX(0); opacity: 1; }
+            70% { transform: translateX(85%); opacity: 1; }
+            100% { transform: translateX(105%); opacity: 0; }
+        }
+        @keyframes spotlightSweepL {
+            0% { transform: rotate(-38deg); opacity: 0; }
+            20% { opacity: 0.85; }
+            50% { transform: rotate(12deg); opacity: 0.7; }
+            100% { transform: rotate(-18deg); opacity: 0.35; }
+        }
+        @keyframes spotlightSweepR {
+            0% { transform: rotate(38deg); opacity: 0; }
+            20% { opacity: 0.85; }
+            50% { transform: rotate(-12deg); opacity: 0.7; }
+            100% { transform: rotate(18deg); opacity: 0.35; }
+        }
+        @keyframes envelopePop {
+            0% { opacity: 0; transform: translateY(40px) scale(0.5) rotate(-8deg); }
+            35% { opacity: 1; transform: translateY(0) scale(1.15) rotate(4deg); }
+            70% { opacity: 1; transform: translateY(-20px) scale(1.25) rotate(0deg); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1.5); }
+        }
+        @keyframes shockwaveRing {
+            0% { transform: scale(0.3); opacity: 0.9; }
+            100% { transform: scale(2.8); opacity: 0; }
+        }
+        @keyframes floatParticle {
+            0% { transform: translateY(30px) scale(0.4) rotate(0deg); opacity: 0; }
+            25% { opacity: 1; }
+            80% { opacity: 0.85; }
+            100% { transform: translateY(-140px) scale(1.15) rotate(35deg); opacity: 0; }
+        }
+        @keyframes paparazziFlash {
+            0%, 100% { opacity: 0; transform: scale(0.4); }
+            15% { opacity: 0.95; transform: scale(1.3); }
+            35% { opacity: 0; transform: scale(0.8); }
+            55% { opacity: 0.85; transform: scale(1.2); }
+            75% { opacity: 0; transform: scale(0.6); }
+        }
+        @keyframes orbitSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
         @keyframes floatSlow {
             0%, 100% { transform: translateY(0px); }
             50% { transform: translateY(-9px); }
@@ -107,11 +156,89 @@
         .anim-zoom-in { animation: zoomInDramatic 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .anim-slide-right { animation: slideInRight 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .anim-flip-in { animation: flipIn3D 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .anim-bounce-in { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .anim-blur-in { animation: blurFocusIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .anim-curtain { animation: curtainReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-bounce-in, .anim-confetti-rain { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-blur-in, .anim-spotlight { animation: blurFocusIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-curtain, .anim-curtains-theater { animation: curtainReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-envelope { animation: zoomInDramatic 0.75s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .anim-fireworks { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-paparazzi { animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .animate-float { animation: floatSlow 3.8s ease-in-out infinite; }
         .animate-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+
+        .stage-props {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 1;
+        }
+        .curtain-panel {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 52%;
+            background: repeating-linear-gradient(90deg, #5c0a1e 0px, #8b1230 22px, #470717 44px);
+            box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.75);
+            z-index: 25;
+        }
+        .curtain-panel.left {
+            left: 0;
+            border-right: 4px solid #F5C542;
+            animation: curtainLeftOpen 1.35s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+        }
+        .curtain-panel.right {
+            right: 0;
+            border-left: 4px solid #F5C542;
+            animation: curtainRightOpen 1.35s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+        }
+        .spotlight-beam {
+            position: absolute;
+            top: -15%;
+            width: 34%;
+            height: 140%;
+            background: linear-gradient(180deg, rgba(255, 244, 194, 0.35) 0%, rgba(245, 197, 66, 0.12) 55%, transparent 100%);
+            clip-path: polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%);
+            transform-origin: top center;
+            filter: blur(4px);
+        }
+        .spotlight-beam.left { left: 6%; animation: spotlightSweepL 2.8s ease-in-out infinite alternate; }
+        .spotlight-beam.right { right: 6%; animation: spotlightSweepR 2.8s ease-in-out infinite alternate; }
+        .prop-particle {
+            position: absolute;
+            font-size: 2rem;
+            opacity: 0;
+            animation: floatParticle 2.2s ease-out forwards;
+        }
+        .prop-ring {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 180px;
+            height: 180px;
+            margin-left: -90px;
+            margin-top: -90px;
+            border-radius: 999px;
+            border: 3px solid rgba(245, 197, 66, 0.55);
+            animation: shockwaveRing 1.2s ease-out forwards;
+        }
+        .prop-envelope {
+            position: absolute;
+            left: 50%;
+            top: 42%;
+            margin-left: -48px;
+            margin-top: -48px;
+            font-size: 6rem;
+            z-index: 20;
+            animation: envelopePop 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .prop-flash {
+            position: absolute;
+            width: 110px;
+            height: 110px;
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 244, 194, 0.4) 40%, transparent 70%);
+            animation: paparazziFlash 1.4s ease-out forwards;
+        }
 
         .pie-slice {
             transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
@@ -310,7 +437,7 @@
                 <div id="animPreviewButtons" class="flex flex-wrap gap-2"></div>
                 <button type="button" data-action="anim-preview-apply" class="ml-auto px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 text-xs font-extrabold cursor-pointer">✔ Asignar a la pregunta</button>
             </div>
-            <div id="animPreviewStage" class="flex-1 min-h-[50vh] flex items-center justify-center overflow-hidden p-6"></div>
+            <div id="animPreviewStage" class="flex-1 min-h-[50vh] flex items-center justify-center overflow-hidden p-6 relative"></div>
         </div>
     </div>
 
@@ -400,12 +527,17 @@
 
         const ANIMATION_OPTIONS = [
             { value: 'fade-up', label: '✨ Subida suave' },
-            { value: 'zoom-in', label: '🔍 Zoom dramático' },
-            { value: 'slide-right', label: '➡️ Deslizar lateral' },
+            { value: 'curtains-theater', label: '🎭 Telón de teatro' },
+            { value: 'spotlight', label: '🔦 Focos de gala' },
+            { value: 'envelope', label: '✉️ Sobre dorado' },
+            { value: 'fireworks', label: '🎆 Fuegos y estrellas' },
+            { value: 'paparazzi', label: '📸 Flashes paparazzi' },
+            { value: 'confetti-rain', label: '🎉 Lluvia de fiesta' },
+            { value: 'zoom-in', label: '🔍 Zoom + onda' },
             { value: 'flip-in', label: '🔄 Giro 3D' },
-            { value: 'bounce-in', label: '🎉 Rebote festivo' },
-            { value: 'blur-in', label: '🎬 Enfoque cine' },
-            { value: 'curtain', label: '🎭 Telón vertical' }
+            { value: 'slide-right', label: '➡️ Deslizar lateral' },
+            { value: 'bounce-in', label: '🎈 Rebote festivo' },
+            { value: 'blur-in', label: '🎬 Enfoque cine' }
         ];
 
         const DEFAULT_CONFIG = {
@@ -604,7 +736,104 @@
         }
         function catAnimClass(cat) {
             const val = cat?.animation || 'fade-up';
+            if (val === 'curtain') return 'anim-curtains-theater';
             return ANIMATION_OPTIONS.some(o => o.value === val) ? `anim-${val}` : 'anim-fade-up';
+        }
+        function renderAnimProps(anim) {
+            const a = anim === 'curtain' ? 'curtains-theater' : (anim || 'fade-up');
+            if (a === 'curtains-theater') {
+                return `<div class="stage-props">
+                    <div class="curtain-panel left"></div>
+                    <div class="curtain-panel right"></div>
+                </div>`;
+            }
+            if (a === 'spotlight') {
+                return `<div class="stage-props">
+                    <div class="spotlight-beam left"></div>
+                    <div class="spotlight-beam right"></div>
+                    <span class="prop-particle" style="left:16%;bottom:18%;animation-delay:0.1s">✨</span>
+                    <span class="prop-particle" style="left:82%;bottom:22%;animation-delay:0.35s">⭐</span>
+                    <span class="prop-particle" style="left:50%;bottom:10%;animation-delay:0.55s">🌟</span>
+                </div>`;
+            }
+            if (a === 'envelope') {
+                return `<div class="stage-props">
+                    <div class="prop-envelope">✉️</div>
+                    <span class="prop-particle" style="left:42%;top:48%;animation-delay:0.25s">✨</span>
+                    <span class="prop-particle" style="left:56%;top:46%;animation-delay:0.35s">🌟</span>
+                    <span class="prop-particle" style="left:49%;top:54%;animation-delay:0.45s">💫</span>
+                    <span class="prop-particle" style="left:36%;top:52%;animation-delay:0.55s">🏆</span>
+                    <span class="prop-particle" style="left:62%;top:52%;animation-delay:0.6s">✨</span>
+                </div>`;
+            }
+            if (a === 'fireworks') {
+                const items = [
+                    { e: '🎆', l: '14%', b: '15%', d: '0.05s' },
+                    { e: '🎇', l: '84%', b: '18%', d: '0.2s' },
+                    { e: '✨', l: '28%', b: '25%', d: '0.35s' },
+                    { e: '🌟', l: '72%', b: '28%', d: '0.45s' },
+                    { e: '🎆', l: '50%', b: '12%', d: '0.6s' },
+                    { e: '💫', l: '20%', b: '40%', d: '0.75s' },
+                    { e: '🎇', l: '78%', b: '42%', d: '0.85s' }
+                ];
+                return `<div class="stage-props">
+                    ${items.map(it => `<span class="prop-particle" style="left:${it.l};bottom:${it.b};animation-delay:${it.d};font-size:2.4rem">${it.e}</span>`).join('')}
+                </div>`;
+            }
+            if (a === 'paparazzi') {
+                return `<div class="stage-props">
+                    <div class="prop-flash" style="left:12%;top:18%;animation-delay:0.05s"></div>
+                    <div class="prop-flash" style="right:14%;top:22%;animation-delay:0.25s"></div>
+                    <div class="prop-flash" style="left:22%;bottom:20%;animation-delay:0.5s"></div>
+                    <div class="prop-flash" style="right:20%;bottom:24%;animation-delay:0.75s"></div>
+                    <span class="prop-particle" style="left:14%;bottom:16%;animation-delay:0.15s">📸</span>
+                    <span class="prop-particle" style="left:82%;bottom:18%;animation-delay:0.4s">📸</span>
+                    <span class="prop-particle" style="left:48%;bottom:12%;animation-delay:0.65s">✨</span>
+                </div>`;
+            }
+            if (a === 'confetti-rain') {
+                const items = [
+                    { e: '🎉', l: '12%', b: '14%', d: '0.05s' },
+                    { e: '🎊', l: '26%', b: '22%', d: '0.2s' },
+                    { e: '🥳', l: '74%', b: '20%', d: '0.3s' },
+                    { e: '🎉', l: '86%', b: '14%', d: '0.15s' },
+                    { e: '🎈', l: '40%', b: '10%', d: '0.45s' },
+                    { e: '🎈', l: '60%', b: '10%', d: '0.55s' }
+                ];
+                return `<div class="stage-props">
+                    ${items.map(it => `<span class="prop-particle" style="left:${it.l};bottom:${it.b};animation-delay:${it.d};font-size:2.3rem">${it.e}</span>`).join('')}
+                </div>`;
+            }
+            if (a === 'zoom-in') {
+                return `<div class="stage-props">
+                    <div class="prop-ring" style="animation-delay:0s"></div>
+                    <div class="prop-ring" style="animation-delay:0.22s;border-color:rgba(165,132,242,0.5)"></div>
+                </div>`;
+            }
+            if (a === 'flip-in') {
+                return `<div class="stage-props">
+                    <div class="prop-ring" style="border-style:dashed;animation-delay:0.05s"></div>
+                    <span class="prop-particle" style="left:18%;bottom:20%;animation-delay:0.2s">💎</span>
+                    <span class="prop-particle" style="left:80%;bottom:20%;animation-delay:0.35s">💎</span>
+                </div>`;
+            }
+            return '';
+        }
+        function triggerAnimEffects(anim) {
+            const a = anim === 'curtain' ? 'curtains-theater' : (anim || 'fade-up');
+            if (a === 'fireworks' || a === 'confetti-rain') {
+                setTimeout(() => fireConfetti('burst'), 220);
+            } else if (a === 'paparazzi') {
+                const flash = document.getElementById('flashOverlay');
+                if (flash) {
+                    flash.style.opacity = '0.45';
+                    setTimeout(() => { flash.style.opacity = '0'; }, 120);
+                    setTimeout(() => {
+                        flash.style.opacity = '0.35';
+                        setTimeout(() => { flash.style.opacity = '0'; }, 120);
+                    }, 340);
+                }
+            }
         }
         function catIconHTML(cat, sizePx = 56, extraClass = '') {
             if (cat && cat.iconImage) {
@@ -682,26 +911,74 @@
                 pct: total > 0 ? Math.round((maxV / total) * 100) : 0
             };
         }
+        function getSectionWinner(sectionId) {
+            const secCats = galaConfig.categories.filter(c => (c.sectionId || getCatSection(c)) === sectionId);
+            const wins = {}, votes = {};
+            galaConfig.friends.forEach(f => { wins[f] = 0; votes[f] = 0; });
+            let totalPlayed = 0;
+            secCats.forEach(cat => {
+                const w = getCategoryWinner(cat);
+                if (w.total > 0) {
+                    totalPlayed++;
+                    galaConfig.friends.forEach(f => votes[f] += (w.counts[f] || 0));
+                    w.all.forEach(n => { if (wins[n] !== undefined) wins[n] += 1; });
+                }
+            });
+            let maxW = -1, winners = [];
+            galaConfig.friends.forEach(f => {
+                const c = wins[f] || 0;
+                if (c > maxW) { maxW = c; winners = [f]; }
+                else if (c === maxW) { winners.push(f); }
+            });
+            return {
+                wins,
+                votes,
+                categories: secCats,
+                totalPlayed,
+                name: winners[0] || '—',
+                all: winners,
+                isTie: winners.length > 1 && maxW > 0,
+                maxWins: Math.max(0, maxW)
+            };
+        }
         function computeStandings(upToIdx) {
-            const scores = {}, wins = {};
-            galaConfig.friends.forEach(f => { scores[f] = 0; wins[f] = 0; });
+            const wins = {}, totalVotes = {}, sectionWins = {};
+            galaConfig.friends.forEach(f => { wins[f] = 0; totalVotes[f] = 0; sectionWins[f] = 0; });
             for (let i = 0; i <= upToIdx; i++) {
                 const cat = galaConfig.categories[i];
                 if (!cat) continue;
                 const w = getCategoryWinner(cat);
-                galaConfig.friends.forEach(f => scores[f] += (w.counts[f] || 0));
+                galaConfig.friends.forEach(f => totalVotes[f] += (w.counts[f] || 0));
                 if (w.total > 0) {
-                    if (!w.isTie && scores[w.name] !== undefined) {
-                        wins[w.name] += 1;
-                        scores[w.name] += 3;
-                    } else if (w.isTie) {
-                        w.all.forEach(n => { wins[n] += 1; scores[n] += 2; });
+                    w.all.forEach(n => {
+                        if (wins[n] !== undefined) wins[n] += 1;
+                    });
+                }
+            }
+            // Contabilizar secciones completadas hasta upToIdx (informativo)
+            const seenSecs = new Set();
+            for (let i = 0; i <= upToIdx; i++) {
+                const cat = galaConfig.categories[i];
+                if (!cat) continue;
+                const secId = cat.sectionId || getCatSection(cat);
+                const nextCat = galaConfig.categories[i + 1];
+                const isLastInSec = !nextCat || (nextCat.sectionId || getCatSection(nextCat)) !== secId;
+                if (isLastInSec && !seenSecs.has(secId)) {
+                    seenSecs.add(secId);
+                    const sw = getSectionWinner(secId);
+                    if (sw.totalPlayed > 0 && sw.maxWins > 0) {
+                        sw.all.forEach(n => { if (sectionWins[n] !== undefined) sectionWins[n] += 1; });
                     }
                 }
             }
             return galaConfig.friends
-                .map(name => ({ name, score: scores[name] || 0, wins: wins[name] || 0 }))
-                .sort((a, b) => b.score - a.score || b.wins - a.wins || a.name.localeCompare(b.name));
+                .map(name => ({
+                    name,
+                    wins: wins[name] || 0,
+                    sectionWins: sectionWins[name] || 0,
+                    totalVotes: totalVotes[name] || 0
+                }))
+                .sort((a, b) => b.wins - a.wins || b.totalVotes - a.totalVotes || a.name.localeCompare(b.name));
         }
 
         function canUseAdminTools() {
@@ -1189,9 +1466,14 @@
                 slides.push({ type: 'cat-intro', catIdx });
                 slides.push({ type: 'cat-chart', catIdx });
                 slides.push({ type: 'leaderboard', catIdx });
+                const nextCat = galaConfig.categories[catIdx + 1];
+                const isLastInSec = !nextCat || (nextCat.sectionId || getCatSection(nextCat)) !== secId;
+                if (isLastInSec) {
+                    slides.push({ type: 'section-winner', sectionId: secId, sectionName: secName, sectionIdx: sectionOrder.length });
+                }
             });
             slides.forEach(s => {
-                if (s.type === 'section-intro') s.totalSections = sectionOrder.length;
+                if (s.type === 'section-intro' || s.type === 'section-winner') s.totalSections = sectionOrder.length;
             });
             slides.push({ type: 'finale' });
             if (currentSlide >= slides.length) currentSlide = 0;
@@ -1227,7 +1509,6 @@
                             </span>
                             <button type="button" data-action="open-qr" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-200 cursor-pointer">📲 QR Votar</button>
                             <button type="button" data-action="open-booth" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">📸 Fotomatón</button>
-                            <button type="button" data-action="open-editor" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">✏️ Editar</button>
                             <button type="button" data-action="toggle-fullscreen" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Pantalla completa (F)">⛶</button>
                             ${isAdmin ? `<button type="button" data-action="admin-logout" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer" title="Cerrar sesión (${esc(adminEmail)})">Salir</button>` : ''}
                         </div>
@@ -1319,7 +1600,8 @@
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
 
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-[94vw] xl:max-w-7xl space-y-5 ${catAnimClass(cat)} px-2">
+                    ${renderAnimProps(cat.animation)}
+                    <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-7xl space-y-5 ${catAnimClass(cat)} px-2">
                         <div class="flex items-center justify-center gap-2 flex-wrap">
                             <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
                                 ${esc(getCatSection(cat))}
@@ -1375,6 +1657,7 @@
                         </div>
                     </div>
                 `;
+                triggerAnimEffects(cat.animation);
             } else if (slide.type === 'cat-chart') {
                 stage.innerHTML = renderComplexPieSVG(slide.catIdx);
                 animatePieSVG();
@@ -1383,6 +1666,9 @@
                 requestAnimationFrame(() => {
                     document.querySelectorAll('.rank-bar').forEach(el => el.style.width = el.dataset.w);
                 });
+            } else if (slide.type === 'section-winner') {
+                stage.innerHTML = renderSectionWinnerView(slide);
+                fireConfetti('burst');
             } else if (slide.type === 'finale') {
                 stage.innerHTML = renderFinalePodium();
                 fireConfetti('finale');
@@ -1552,22 +1838,70 @@
             }, 850);
         }
 
+        function renderSectionWinnerView(slide) {
+            const sw = getSectionWinner(slide.sectionId);
+            return `
+                <div class="w-full max-w-[94vw] xl:max-w-6xl text-center space-y-6 anim-zoom-in px-2">
+                    <div class="space-y-2">
+                        <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-bold uppercase tracking-[0.25em]">
+                            Fin de Sección ${slide.sectionIdx} de ${slide.totalSections}
+                        </span>
+                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(slide.sectionName)}</h2>
+                        <p class="text-sm text-slate-300">Ganador/a de esta sección (las victorias siguen sumando al global)</p>
+                    </div>
+                    ${sw.totalPlayed > 0 && sw.maxWins > 0 ? `
+                        <div class="glass-gold rounded-3xl p-6 sm:p-8 max-w-2xl mx-auto flex flex-col items-center gap-4">
+                            <div class="flex items-center justify-center gap-4 flex-wrap">
+                                ${sw.all.map(n => `
+                                    <div class="relative flex flex-col items-center">
+                                        <span class="text-4xl mb-1 animate-float">👑</span>
+                                        ${avatarHTML(n, 104, '#F5C542')}
+                                    </div>
+                                `).join('')}
+                            </div>
+                            <div class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">
+                                ${esc(sw.isTie ? sw.all.join(' y ') : sw.name)}
+                            </div>
+                            <span class="px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 font-extrabold text-sm">
+                                ${sw.maxWins} ${sw.maxWins === 1 ? 'victoria' : 'victorias'} 🏆 en esta sección
+                            </span>
+                        </div>
+                    ` : `
+                        <div class="glass rounded-3xl p-6 max-w-xl mx-auto text-slate-300 text-sm">
+                            Aún no hay votos registrados en esta sección.
+                        </div>
+                    `}
+                    <div class="glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-left">
+                        ${sw.categories.map(cat => {
+                            const w = getCategoryWinner(cat);
+                            return `
+                                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                                    <span class="text-xs text-slate-300 truncate inline-flex items-center gap-1.5">${catIconHTML(cat, 18)} <span class="truncate">${esc(cat.title)}</span></span>
+                                    <strong class="text-xs text-amber-200 shrink-0">${w.total > 0 ? esc(w.isTie ? w.all.join(' & ') : w.name) : '—'}</strong>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
         function renderLeaderboardView(upToIdx) {
             const st = computeStandings(upToIdx);
-            const maxS = Math.max(...st.map(s => s.score), 1);
+            const maxW = Math.max(...st.map(s => s.wins), 1);
             return `
                 <div class="w-full max-w-[94vw] xl:max-w-7xl space-y-5 animate-in px-2">
                     <div class="text-center">
                         <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-200 text-xs font-bold uppercase tracking-widest mb-2">
                             Tras la categoría ${upToIdx + 1} de ${galaConfig.categories.length}
                         </span>
-                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">Clasificación General</h2>
-                        <p class="text-xs sm:text-sm text-slate-400 mt-1">Votos recibidos + 3 puntos extra por cada premio ganado</p>
+                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">Clasificación Global</h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">Cuenta por victorias globales (cada premio ganado = 1 🏆)</p>
                     </div>
                     <div class="glass rounded-3xl p-5 sm:p-6 space-y-4">
                         ${st.map((p, i) => {
                             const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
-                            const wPct = Math.max(8, Math.round((p.score / maxS) * 100));
+                            const wPct = p.wins > 0 ? Math.max(10, Math.round((p.wins / maxW) * 100)) : 4;
                             const grad = i === 0 ? 'from-amber-400 to-yellow-200' : i === 1 ? 'from-slate-300 to-slate-100' : i === 2 ? 'from-orange-700 to-amber-400' : 'from-violet-500 to-fuchsia-400';
                             return `
                                 <div class="flex items-center gap-3 sm:gap-4">
@@ -1579,9 +1913,9 @@
                                     <div class="flex-1 h-5 bg-white/10 rounded-full overflow-hidden">
                                         <div class="rank-bar h-full rounded-full bg-gradient-to-r ${grad}" style="width:0%" data-w="${wPct}%"></div>
                                     </div>
-                                    <div class="w-20 sm:w-24 text-right shrink-0">
-                                        <strong class="text-amber-200 text-base sm:text-lg">${p.score} pts</strong>
-                                        ${p.wins > 0 ? `<div class="text-[11px] text-amber-300">${p.wins} 🏆</div>` : ''}
+                                    <div class="w-28 sm:w-32 text-right shrink-0">
+                                        <strong class="text-amber-200 text-base sm:text-lg">${p.wins} 🏆</strong>
+                                        <div class="text-[11px] text-slate-400">${p.wins === 1 ? 'victoria' : 'victorias'}${p.sectionWins > 0 ? ` · ${p.sectionWins} sec.` : ''}</div>
                                     </div>
                                 </div>
                             `;
@@ -1594,6 +1928,10 @@
         function renderFinalePodium() {
             const st = computeStandings(galaConfig.categories.length - 1);
             const p1 = st[0], p2 = st[1], p3 = st[2];
+            const secWinners = (galaConfig.sections || []).map(sec => ({
+                sec,
+                w: getSectionWinner(sec.id)
+            })).filter(x => x.w.categories.length > 0);
             return `
                 <div class="w-full max-w-[95vw] xl:max-w-[1400px] flex flex-col items-center gap-5 animate-in px-2">
                     <div class="text-center">
@@ -1606,7 +1944,7 @@
                         <div class="flex-1 max-w-[220px] text-center">
                             <div class="mb-2 flex justify-center">${avatarHTML(p2.name, 88, '#cbd5e1')}</div>
                             <div class="font-gala text-lg sm:text-xl font-bold truncate">${esc(p2.name)}</div>
-                            <div class="text-xs text-slate-300 mb-2">${p2.score} pts · ${p2.wins} 🏆</div>
+                            <div class="text-xs text-slate-300 mb-2">${p2.wins} ${p2.wins === 1 ? 'victoria' : 'victorias'} 🏆${p2.sectionWins > 0 ? ` · ${p2.sectionWins} sec.` : ''}</div>
                             <div class="h-24 rounded-t-2xl bg-gradient-to-t from-slate-600 to-slate-300 text-slate-950 font-gala text-4xl font-black flex items-center justify-center shadow-2xl">2</div>
                         </div>` : ''}
                         ${p1 ? `
@@ -1616,17 +1954,27 @@
                                 ${avatarHTML(p1.name, 118, '#F5C542')}
                             </div>
                             <div class="font-gala text-xl sm:text-2xl font-bold text-gold-gradient truncate">${esc(p1.name)}</div>
-                            <div class="text-sm text-amber-300 font-bold mb-2">${p1.score} pts · ${p1.wins} 🏆</div>
+                            <div class="text-sm text-amber-300 font-bold mb-2">${p1.wins} ${p1.wins === 1 ? 'victoria' : 'victorias'} 🏆${p1.sectionWins > 0 ? ` · ${p1.sectionWins} sec.` : ''}</div>
                             <div class="h-36 rounded-t-2xl bg-gradient-to-t from-amber-700 via-amber-400 to-yellow-200 text-slate-950 font-gala text-5xl font-black flex items-center justify-center shadow-2xl shadow-amber-500/30">1</div>
                         </div>` : ''}
                         ${p3 ? `
                         <div class="flex-1 max-w-[220px] text-center">
                             <div class="mb-2 flex justify-center">${avatarHTML(p3.name, 80, '#fb923c')}</div>
                             <div class="font-gala text-lg sm:text-xl font-bold truncate">${esc(p3.name)}</div>
-                            <div class="text-xs text-orange-200 mb-2">${p3.score} pts · ${p3.wins} 🏆</div>
+                            <div class="text-xs text-orange-200 mb-2">${p3.wins} ${p3.wins === 1 ? 'victoria' : 'victorias'} 🏆${p3.sectionWins > 0 ? ` · ${p3.sectionWins} sec.` : ''}</div>
                             <div class="h-16 rounded-t-2xl bg-gradient-to-t from-orange-900 to-amber-500 text-white font-gala text-3xl font-black flex items-center justify-center shadow-2xl">3</div>
                         </div>` : ''}
                     </div>
+
+                    ${secWinners.length > 0 ? `
+                    <div class="w-full glass-gold rounded-2xl px-4 py-3 flex flex-wrap items-center justify-center gap-3">
+                        <span class="text-[11px] uppercase tracking-widest font-extrabold text-amber-300">Ganadores por sección:</span>
+                        ${secWinners.map(({ sec, w }) => `
+                            <span class="px-3 py-1 rounded-full bg-black/35 border border-amber-400/30 text-xs text-slate-200">
+                                ${esc(sec.name)}: <strong class="text-amber-200">${w.totalPlayed > 0 && w.maxWins > 0 ? esc(w.isTie ? w.all.join(' & ') : w.name) : '—'}</strong>
+                            </span>
+                        `).join('')}
+                    </div>` : ''}
 
                     <div class="w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         ${galaConfig.categories.map(cat => {
@@ -1838,7 +2186,8 @@
             stage.innerHTML = '';
             requestAnimationFrame(() => {
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-5xl space-y-5 anim-${animPreviewState.anim}">
+                    ${renderAnimProps(animPreviewState.anim)}
+                    <div class="relative z-10 text-center w-full max-w-5xl space-y-5 anim-${animPreviewState.anim}">
                         <div class="flex items-center justify-center gap-2 flex-wrap">
                             <span class="px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">${esc(getCatSection(cat, cfg))}</span>
                             <span class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLive ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">${isLive ? '🔴 Votación en Vivo' : '📋 Votación Previa'}</span>
@@ -1851,6 +2200,7 @@
                         </div>
                     </div>
                 `;
+                triggerAnimEffects(animPreviewState.anim);
             });
         }
         function applyAnimPreview() {
@@ -2012,6 +2362,7 @@
 
         /* Editor */
         function openEditor() {
+            if (currentMode === 'tv') return;
             if (!requireAdmin('editor')) return;
             editorDraft = JSON.parse(JSON.stringify(galaConfig));
             if (!Array.isArray(editorDraft.friends) || editorDraft.friends.length === 0) {
