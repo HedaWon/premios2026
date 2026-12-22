@@ -1398,23 +1398,20 @@
 
         function startLiveTimerTicker() {
             stopLiveTimerTicker();
-            if (!liveState.activeCatId) return;
-            lastTickSec = Math.floor(Date.now() / 1000);
+            if (!liveState.endsAt) return;
+            lastTickSec = null;
             liveTimerInterval = setInterval(() => {
-                const nowSec = Math.floor(Date.now() / 1000);
-                if (currentMode === 'tv' && liveState.activeCatId && nowSec !== lastTickSec) {
-                    lastTickSec = nowSec;
+                const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
+                document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
+                if (currentMode === 'tv' && rem > 0 && rem !== lastTickSec) {
+                    lastTickSec = rem;
                     playSound('tick');
                 }
-                if (liveState.endsAt) {
-                    const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
-                    document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
-                    if (rem <= 0) {
-                        lastTickSec = null;
-                        stopLiveTimerTicker();
-                        if (currentMode === 'tv' && liveState.activeCatId) {
-                            closeLiveVoting(true);
-                        }
+                if (rem <= 0) {
+                    lastTickSec = null;
+                    stopLiveTimerTicker();
+                    if (currentMode === 'tv' && liveState.activeCatId) {
+                        closeLiveVoting(true);
                     }
                 }
             }, 250);
