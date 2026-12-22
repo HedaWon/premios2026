@@ -1312,7 +1312,7 @@
 
         function renderLanding() {
             const hero = `
-                <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float">🏆</div>
+                <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float overflow-hidden">${galaLogoHTML()}</div>
                 <p class="uppercase tracking-[0.28em] text-xs text-amber-300 font-bold mb-2">Gala en Tiempo Real</p>
                 <h1 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient mb-3">${esc(galaConfig.title)}</h1>
                 <p class="text-slate-300 text-base sm:text-lg max-w-3xl mb-10">${esc(galaConfig.subtitle)}</p>
@@ -1804,15 +1804,11 @@
                         </div>
 
                         <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                            <span id="liveVotesBadge" class="px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs sm:text-sm font-bold flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                ${allVotes.length} ${allVotes.length === 1 ? 'voto' : 'votos'}
-                            </span>
                             <button type="button" data-action="open-qr" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-200 cursor-pointer">📲 QR Votar</button>
                             <button type="button" data-action="open-booth" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">📸 Fotomatón</button>
                             <button type="button" data-action="restart-gala" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-100 cursor-pointer" title="Reiniciar presentación desde el principio">↺ Reiniciar</button>
                             <button type="button" data-action="toggle-fullscreen" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Pantalla completa (F)">⛶</button>
-                            ${isAdmin ? `<button type="button" data-action="go-mode" data-mode="landing" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer" title="Volver al menú de administrador">Salir</button>` : ''}
+                            ${isAdmin ? `<button type="button" data-action="ask-exit-tv" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer" title="Volver al menú de administrador">Salir</button>` : ''}
                         </div>
                     </header>
 
@@ -1857,18 +1853,24 @@
 
             if (slide.type === 'intro') {
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-[94vw] xl:max-w-7xl space-y-6 animate-in px-2">
-                        <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl glass-gold flex items-center justify-center text-5xl sm:text-6xl mx-auto animate-float">🏆</div>
+                    <div class="text-center w-full max-w-[94vw] xl:max-w-7xl max-h-full overflow-y-auto py-2 space-y-6 animate-in px-2">
+                        <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl glass-gold flex items-center justify-center text-5xl sm:text-6xl mx-auto animate-float overflow-hidden">${galaLogoHTML()}</div>
                         <p class="uppercase tracking-[0.3em] text-xs sm:text-sm text-amber-300 font-bold">Ceremonia Oficial en Directo</p>
                         <h1 class="font-gala text-4xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(galaConfig.title)}</h1>
                         <p class="text-base sm:text-2xl text-slate-300">${esc(galaConfig.subtitle)}</p>
-                        <div class="flex flex-wrap justify-center gap-3">
-                            ${galaConfig.friends.map(f => `
-                                <span class="glass pl-2 pr-4 py-1.5 rounded-full flex items-center gap-2 text-sm font-semibold">
-                                    ${avatarHTML(f, 34, getFriendColor(f).main)}
-                                    ${esc(f)}
-                                </span>
-                            `).join('')}
+                        <div class="flex flex-wrap justify-center gap-3 sm:gap-4 pt-1">
+                            ${galaConfig.friends.map(f => {
+                                const photo = galaConfig.photos && galaConfig.photos[f];
+                                const col = getFriendColor(f);
+                                return `
+                                    <div class="glass p-2.5 rounded-2xl flex flex-col items-center gap-2 w-24 sm:w-28 border border-white/15">
+                                        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg" style="border: 2px solid ${col.main}; ${photo ? '' : `background:linear-gradient(135deg,${col.light},${col.main})`}">
+                                            ${photo ? `<img src="${photo}" alt="${esc(f)}" class="w-full h-full object-cover" />` : esc(getInitials(f))}
+                                        </div>
+                                        <span class="text-xs sm:text-sm font-bold text-white truncate w-full">${esc(f)}</span>
+                                    </div>
+                                `;
+                            }).join('')}
                         </div>
                         <div class="flex flex-wrap justify-center gap-3 pt-2">
                             <button type="button" data-action="tv-next" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg animate-glow cursor-pointer">Empezar la Gala ✨</button>
@@ -1903,6 +1905,7 @@
                 const isLiveCat = (cat.mode || 'previa') === 'vivo';
                 const isThisOpen = liveState.activeCatId === cat.id;
                 const votedCount = getCategoryVotersCount(cat.id);
+                const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
 
                 stage.innerHTML = `
@@ -1913,7 +1916,7 @@
                                 ${esc(getCatSection(cat))}
                             </span>
                             <span class="inline-block px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-widest">
-                                ${posInSec} / ${totalInSec}
+                                ${esc(getItemLabel(false))} ${posInSec} / ${totalInSec}
                             </span>
                             <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLiveCat ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">
                                 ${isLiveCat ? '🔴 Votación en Vivo' : '📋 Votación Previa'}
@@ -1928,6 +1931,10 @@
                                 <div class="flex items-center justify-center gap-3 flex-wrap text-sm font-bold">
                                     <span class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
                                         ${votedCount} de ${galaConfig.friends.length} han votado
+                                    </span>
+                                    <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                        ${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}
                                     </span>
                                     ${isThisOpen && remSec !== null ? `<span class="px-3 py-1 rounded-full bg-rose-500/30 text-rose-200 live-timer-value">${remSec}s</span>` : ''}
                                 </div>
@@ -2303,6 +2310,15 @@
             `;
         }
 
+        function askExitTV() {
+            openConfirmDialog({
+                title: '¿Salir de la presentación?',
+                message: 'Volverás al menú de administrador.',
+                subtext: 'Tu sesión seguirá abierta y los votos no se perderán.',
+                confirmLabel: 'Sí, salir',
+                onConfirm: () => switchMode('landing')
+            });
+        }
         function askRestartGala() {
             openConfirmDialog({
                 title: '¿Reiniciar la gala?',
@@ -3430,6 +3446,7 @@
                 else if (a === 'tv-next') tvNext();
                 else if (a === 'tv-prev') tvPrev();
                 else if (a === 'restart-gala') askRestartGala();
+                else if (a === 'ask-exit-tv') askExitTV();
                 else if (a === 'open-qr') openQRModal(btn.dataset.share || 'vivo');
                 else if (a === 'open-booth') openPhotobooth();
                 else if (a === 'open-editor') openEditor();
