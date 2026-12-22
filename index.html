@@ -1697,15 +1697,6 @@
                                 `}
                             </div>
                         ` : ''}
-
-                        <div class="flex flex-wrap justify-center gap-4 pt-1">
-                            ${galaConfig.friends.map(f => `
-                                <div class="glass px-4 py-3 rounded-2xl flex flex-col items-center gap-2 min-w-[96px]">
-                                    ${avatarHTML(f, 56, getFriendColor(f).main)}
-                                    <span class="text-sm font-bold">${esc(f)}</span>
-                                </div>
-                            `).join('')}
-                        </div>
                     </div>
                 `;
                 triggerAnimEffects(cat.animation);
@@ -1879,7 +1870,7 @@
             });
             setTimeout(() => {
                 document.querySelectorAll('.pie-slice[data-winner="true"]').forEach(el => {
-                    el.style.transform = `translate(${el.dataset.dx}px, ${el.dataset.dy}px) scale(1.03)`;
+                    el.style.transform = 'scale(1.1)';
                 });
                 const b = document.getElementById('tvWinnerBanner');
                 if (b) {
@@ -2246,9 +2237,6 @@
                         <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
                         <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                         <p class="text-lg sm:text-2xl text-slate-300 max-w-3xl mx-auto">${esc(cat.subtitle || '')}</p>
-                        <div class="flex flex-wrap justify-center gap-3 pt-1">
-                            ${cfg.friends.map(f => `<div class="glass px-4 py-3 rounded-2xl flex flex-col items-center gap-2 min-w-[90px]">${avatarHTML(f, 48, getFriendColor(f).main)}<span class="text-sm font-bold">${esc(f)}</span></div>`).join('')}
-                        </div>
                     </div>
                 `;
                 triggerAnimEffects(animPreviewState.anim);
