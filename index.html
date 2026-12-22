@@ -359,6 +359,30 @@
 
         .rank-bar { transition: width 1s cubic-bezier(0.22, 1, 0.36, 1); }
 
+        @keyframes reactionFloat {
+            0% { transform: translateY(0) scale(0.5) rotate(-8deg); opacity: 0; }
+            15% { opacity: 1; transform: translateY(-40px) scale(1.15) rotate(6deg); }
+            80% { opacity: 0.9; }
+            100% { transform: translateY(-78vh) scale(1.35) rotate(-10deg); opacity: 0; }
+        }
+        @keyframes suspensePulse {
+            0% { transform: scale(0.5); opacity: 0; }
+            45% { transform: scale(1.18); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .reaction-bubble {
+            position: fixed;
+            bottom: 72px;
+            z-index: 45;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            animation: reactionFloat 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .suspense-num {
+            animation: suspensePulse 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
         .flash-overlay {
             position: fixed;
             inset: 0;
@@ -731,6 +755,15 @@
         let slides = [];
         let currentSlide = 0;
         let liveTimerInterval = null;
+        let lastTickSec = null;
+        let soundEnabled = (() => {
+            try { return localStorage.getItem('galaSound_' + appId) !== '0'; } catch (_) { return true; }
+        })();
+        let audioCtx = null;
+        let revealedChartIds = new Set();
+        let seenReactionIds = new Set();
+        let reactionsInitialized = false;
+        let lastReactionSentAt = 0;
 
         // Estado Votación móvil
         const voterSessionId = (() => {
@@ -801,7 +834,10 @@
                 const d = ev.data;
                 if (!d || d.type !== 'SYNC_ALL') return;
                 if (d.galaConfig) galaConfig = d.galaConfig;
-                if (Array.isArray(d.allVotes)) allVotes = d.allVotes;
+                if (Array.isArray(d.allVotes)) {
+                    allVotes = d.allVotes;
+                    processIncomingReactions(d.allVotes);
+                }
                 if (d.liveState) liveState = d.liveState;
                 buildSlides();
                 if (currentMode === 'tv') {
@@ -1008,6 +1044,123 @@
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
         }
+        function getAudioCtx() {
+            if (!soundEnabled) return null;
+            try {
+                if (!audioCtx) {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (Ctx) audioCtx = new Ctx();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                return audioCtx;
+            } catch (_) { return null; }
+        }
+        function playSound(type) {
+            const ctx = getAudioCtx();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            try {
+                if (type === 'tick') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(880, now);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'countdown') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.18);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(now); osc.stop(now + 0.26);
+                } else if (type === 'drumroll') {
+                    const steps = 16;
+                    for (let i = 0; i < steps; i++) {
+                        const t = now + i * 0.065;
+                        const buf = ctx.createBuffer(1, ctx.sampleRate * 0.05, ctx.sampleRate);
+                        const data = buf.getChannelData(0);
+                        for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (data.length * 0.35));
+                        const src = ctx.createBufferSource();
+                        src.buffer = buf;
+                        const filter = ctx.createBiquadFilter();
+                        filter.type = 'bandpass';
+                        filter.frequency.value = 1100 + i * 45;
+                        const gain = ctx.createGain();
+                        gain.gain.value = 0.06 + (i / steps) * 0.18;
+                        src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+                        src.start(t);
+                    }
+                } else if (type === 'fanfare') {
+                    const notes = [523.25, 659.25, 783.99, 1046.5];
+                    notes.forEach((freq, idx) => {
+                        const t = now + idx * 0.1;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, t);
+                        gain.gain.setValueAtTime(0.001, t);
+                        gain.gain.linearRampToValueAtTime(0.18, t + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+                        osc.connect(gain); gain.connect(ctx.destination);
+                        osc.start(t); osc.stop(t + 0.58);
+                    });
+                }
+            } catch (_) {}
+        }
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            try { localStorage.setItem('galaSound_' + appId, soundEnabled ? '1' : '0'); } catch (_) {}
+            const btn = document.getElementById('btnToggleSound');
+            if (btn) btn.textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playSound('tick');
+            showToast(soundEnabled ? '🔊 Sonidos activados' : '🔇 Sonidos silenciados');
+        }
+        function spawnFloatingReaction(emoji, voterName = '') {
+            if (currentMode !== 'tv') return;
+            const el = document.createElement('div');
+            el.className = 'reaction-bubble';
+            const leftPct = 10 + Math.random() * 80;
+            el.style.left = `${leftPct.toFixed(1)}%`;
+            el.innerHTML = `<span class="text-4xl sm:text-5xl drop-shadow-lg">${esc(emoji)}</span>${voterName ? `<span class="px-2 py-0.5 rounded-full bg-black/55 border border-white/15 text-[10px] font-bold text-amber-200 mt-0.5">${esc(voterName)}</span>` : ''}`;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 2900);
+        }
+        function processIncomingReactions(votesList) {
+            if (!Array.isArray(votesList)) return;
+            if (!reactionsInitialized) {
+                votesList.forEach(v => {
+                    if (v && v.lastReaction && v.lastReaction.id) seenReactionIds.add(v.lastReaction.id);
+                });
+                reactionsInitialized = true;
+                return;
+            }
+            votesList.forEach(v => {
+                const r = v && v.lastReaction;
+                if (r && r.id && !seenReactionIds.has(r.id)) {
+                    seenReactionIds.add(r.id);
+                    if (Date.now() - (r.ts || 0) < 15000) {
+                        spawnFloatingReaction(r.emoji, v.voterName);
+                    }
+                }
+            });
+        }
+        async function sendLiveReaction(emoji) {
+            if (!voteState.voterName) return;
+            const now = Date.now();
+            if (now - lastReactionSentAt < 400) return;
+            lastReactionSentAt = now;
+            const reaction = { emoji, id: `${voterSessionId}_${now}`, ts: now };
+            seenReactionIds.add(reaction.id);
+            await saveVoterDoc(voteState.voterName, {}, { lastReaction: reaction });
+            showToast(`${emoji} Reacción enviada`);
+        }
+
         function fireConfetti(mode = 'burst') {
             if (typeof confetti !== 'function') return;
             const colors = ['#F5C542', '#fff4c2', '#A584F2', '#ec4899', '#38bdf8'];
@@ -1233,7 +1386,12 @@
             liveTimerInterval = setInterval(() => {
                 const rem = Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000));
                 document.querySelectorAll('.live-timer-value').forEach(el => el.textContent = `${rem}s`);
+                if (currentMode === 'tv' && rem > 0 && rem <= 5 && rem !== lastTickSec) {
+                    lastTickSec = rem;
+                    playSound('tick');
+                }
                 if (rem <= 0) {
+                    lastTickSec = null;
                     stopLiveTimerTicker();
                     if (currentMode === 'tv' && liveState.activeCatId) {
                         closeLiveVoting(true);
@@ -1455,6 +1613,12 @@
                                 Has votado por <strong class="text-amber-200">${esc(alreadyAnsweredLive)}</strong> en <strong>${esc(activeLiveCat.title)}</strong>. Mira la tele para ver el resultado.
                             </p>
                             ${remSec !== null ? `<div class="text-2xl font-extrabold text-amber-300 live-timer-value">${remSec}s</div>` : ''}
+                            <div class="pt-1 space-y-2">
+                                <p class="text-[11px] uppercase tracking-widest text-slate-400 font-bold">Envía una reacción a la tele</p>
+                                <div class="flex items-center justify-center gap-2 flex-wrap">
+                                    ${['👏', '😂', '🔥', '😱', '❤️'].map(em => `<button type="button" data-action="send-reaction" data-emoji="${em}" class="w-12 h-12 rounded-2xl glass hover:bg-white/20 active:scale-90 transition text-2xl cursor-pointer">${em}</button>`).join('')}
+                                </div>
+                            </div>
                             ${currentMode === 'vivo' ? `<button type="button" data-action="ask-release-live" class="w-full py-3 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">← Volver atrás y liberar nombre</button>` : ''}
                         </div>
                     `;
@@ -1604,6 +1768,12 @@
                         <p class="text-slate-300 text-sm">
                             Hola <strong class="text-amber-200">${esc(voteState.voterName)}</strong>. Mantén esta pantalla abierta: cuando en la tele se abra una pregunta <strong>En Vivo</strong>, te aparecerá aquí automáticamente.
                         </p>
+                        <div class="glass rounded-2xl p-4 space-y-2.5">
+                            <p class="text-[11px] uppercase tracking-widest text-amber-200 font-bold">Reacciona en directo en la TV</p>
+                            <div class="flex items-center justify-center gap-2.5 flex-wrap">
+                                ${['👏', '😂', '🔥', '😱', '❤️'].map(em => `<button type="button" data-action="send-reaction" data-emoji="${em}" class="w-12 h-12 rounded-2xl glass hover:bg-white/20 active:scale-90 transition text-2xl cursor-pointer">${em}</button>`).join('')}
+                            </div>
+                        </div>
                         <div class="space-y-3 pt-2">
                             <button type="button" data-action="share-wa" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm cursor-pointer">
                                 📲 Compartir enlace por WhatsApp
@@ -1807,6 +1977,7 @@
                             <button type="button" data-action="open-qr" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-200 cursor-pointer">📲 QR Votar</button>
                             <button type="button" data-action="open-booth" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold cursor-pointer">📸 Fotomatón</button>
                             <button type="button" data-action="restart-gala" class="px-3 py-2 rounded-xl glass hover:bg-white/15 text-xs sm:text-sm font-semibold text-amber-100 cursor-pointer" title="Reiniciar presentación desde el principio">↺ Reiniciar</button>
+                            <button type="button" id="btnToggleSound" data-action="toggle-sound" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Activar/silenciar sonidos">${soundEnabled ? '🔊' : '🔇'}</button>
                             <button type="button" data-action="toggle-fullscreen" class="p-2 rounded-xl glass hover:bg-white/15 text-sm cursor-pointer" title="Pantalla completa (F)">⛶</button>
                             ${isAdmin ? `<button type="button" data-action="ask-exit-tv" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-200 cursor-pointer" title="Volver al menú de administrador">Salir</button>` : ''}
                         </div>
@@ -1982,8 +2153,13 @@
                 `;
                 triggerAnimEffects(cat.animation);
             } else if (slide.type === 'cat-chart') {
-                stage.innerHTML = renderComplexPieSVG(slide.catIdx);
-                animatePieSVG();
+                const cat = galaConfig.categories[slide.catIdx];
+                if (cat && cat.suspense && !revealedChartIds.has(cat.id)) {
+                    stage.innerHTML = renderSuspenseView(cat);
+                } else {
+                    stage.innerHTML = renderComplexPieSVG(slide.catIdx);
+                    animatePieSVG();
+                }
             } else if (slide.type === 'leaderboard') {
                 stage.innerHTML = renderLeaderboardView(slide.catIdx);
                 requestAnimationFrame(() => {
@@ -1991,11 +2167,13 @@
                 });
             } else if (slide.type === 'section-winner') {
                 stage.innerHTML = renderSectionWinnerView(slide);
+                playSound('fanfare');
                 fireConfetti('burst');
             } else if (slide.type === 'finale') {
                 stage.innerHTML = renderFinalePodium();
+                playSound('fanfare');
                 fireConfetti('finale');
-                setTimeout(() => fireConfetti('burst'), 1250);
+                setTimeout(() => { playSound('fanfare'); fireConfetti('burst'); }, 1250);
             }
         }
 
@@ -2146,7 +2324,51 @@
             `;
         }
 
+        function renderSuspenseView(cat) {
+            return `
+                <div class="stage-props">
+                    <div class="spotlight-beam left"></div>
+                    <div class="spotlight-beam right"></div>
+                </div>
+                <div id="suspenseContainer" class="relative z-10 text-center w-full max-w-4xl space-y-6 animate-in px-4">
+                    <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-extrabold uppercase tracking-[0.28em]">
+                        🥁 Momento de suspense
+                    </span>
+                    <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
+                    <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                    <p class="text-base sm:text-xl text-slate-300">¿Quién se llevará este premio?</p>
+                    <div id="suspenseActionArea" class="pt-2">
+                        <button type="button" data-action="reveal-suspense" data-cat-id="${esc(cat.id)}" class="px-9 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg sm:text-xl shadow-2xl animate-glow cursor-pointer">
+                            🥁 Revelar ganador (3-2-1)
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+        function runSuspenseReveal(catId) {
+            const area = document.getElementById('suspenseActionArea');
+            if (!area) return;
+            playSound('drumroll');
+            let count = 3;
+            const showNum = (n) => {
+                area.innerHTML = `<div class="suspense-num font-gala text-8xl sm:text-9xl font-black text-gold-gradient drop-shadow-2xl">${n}</div>`;
+                playSound('countdown');
+            };
+            showNum(count);
+            const timer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    showNum(count);
+                } else {
+                    clearInterval(timer);
+                    revealedChartIds.add(catId);
+                    renderTVStage();
+                }
+            }, 850);
+        }
+
         function animatePieSVG() {
+            playSound('drumroll');
             document.querySelectorAll('.callout-group').forEach((g, i) => {
                 setTimeout(() => g.classList.add('visible'), 160 + i * 110);
             });
@@ -2157,6 +2379,7 @@
                 const b = document.getElementById('tvWinnerBanner');
                 if (b) {
                     b.classList.remove('opacity-0', 'translate-y-3');
+                    playSound('fanfare');
                     fireConfetti('burst');
                 }
             }, 850);
@@ -2346,6 +2569,7 @@
                 confirmLabel: 'Sí, reiniciar',
                 onConfirm: () => {
                     currentSlide = 0;
+                    revealedChartIds.clear();
                     renderTVStage();
                     showToast("Gala reiniciada al inicio");
                 }
@@ -2982,6 +3206,12 @@
                         </select>
                     </div>
                 </div>
+                <div class="flex items-center justify-end pt-0.5">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-200/90 cursor-pointer select-none">
+                        <input type="checkbox" data-cat-idx="${i}" data-cat-field="suspense" ${c.suspense ? 'checked' : ''} class="w-4 h-4 accent-amber-400 cursor-pointer" />
+                        🥁 Suspense 3-2-1 antes de revelar ganador
+                    </label>
+                </div>
             </div>
             `;
         }
@@ -3369,6 +3599,7 @@
                     const list = [];
                     snap.forEach(d => list.push({ id: d.id, ...d.data() }));
                     allVotes = list;
+                    processIncomingReactions(list);
                     saveLocalCache();
                     if (currentMode === 'tv' && canUseAdminTools()) {
                         updateLiveBadgeOnly();
@@ -3466,6 +3697,9 @@
                 else if (a === 'tv-prev') tvPrev();
                 else if (a === 'restart-gala') askRestartGala();
                 else if (a === 'ask-exit-tv') askExitTV();
+                else if (a === 'toggle-sound') toggleSound();
+                else if (a === 'reveal-suspense') runSuspenseReveal(btn.dataset.catId);
+                else if (a === 'send-reaction') sendLiveReaction(btn.dataset.emoji);
                 else if (a === 'open-qr') openQRModal(btn.dataset.share || 'vivo');
                 else if (a === 'open-booth') openPhotobooth();
                 else if (a === 'open-editor') openEditor();
@@ -3555,7 +3789,7 @@
                     const i = Number(t.dataset.catIdx);
                     const f = t.dataset.catField;
                     if (editorDraft.categories[i]) {
-                        editorDraft.categories[i][f] = t.value;
+                        editorDraft.categories[i][f] = t.type === 'checkbox' ? t.checked : t.value;
                         if (f === 'icon') {
                             editorDraft.categories[i].iconImage = '';
                             renderEdCats();
