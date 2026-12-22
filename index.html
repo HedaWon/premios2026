@@ -274,8 +274,8 @@
                 </div>
             </div>
             <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex flex-wrap items-center justify-between gap-3">
-                <button type="button" id="btnResetVotes" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
-                    🗑️ Reiniciar votos
+                <button type="button" id="btnOpenVotesManager" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
+                    🗑️ Gestionar / borrar votos
                 </button>
                 <div class="flex gap-2">
                     <button type="button" data-close-modal="editorModal" class="px-4 py-2 rounded-xl glass hover:bg-white/10 text-sm cursor-pointer">Cancelar</button>
@@ -287,14 +287,34 @@
         </div>
     </div>
 
-    <!-- MODAL: CONFIRMAR BORRADO DE PREGUNTA -->
-    <div id="confirmDeleteModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <!-- MODAL: GESTIÓN / BORRADO DE VOTOS POR PREGUNTA -->
+    <div id="votesManagerModal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
+        <div class="glass rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-rose-400/30">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <div>
+                    <h2 class="font-gala text-2xl font-bold text-gold-gradient">🗑️ Respuestas Registradas</h2>
+                    <p id="votesManagerSummary" class="text-xs text-slate-400">Revisa los votos por pregunta y vacía una por una o todas a la vez.</p>
+                </div>
+                <button type="button" data-close-modal="votesManagerModal" class="p-2 rounded-xl hover:bg-white/10 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div id="votesManagerList" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+            <div class="px-6 py-4 border-t border-white/10 bg-black/25 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" id="btnResetVotes" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold cursor-pointer">
+                    🗑️ Vaciar TODAS las respuestas
+                </button>
+                <button type="button" data-close-modal="votesManagerModal" class="px-5 py-2 rounded-xl glass hover:bg-white/10 text-sm font-semibold cursor-pointer">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONFIRMACIÓN REUTILIZABLE DE BORRADO -->
+    <div id="confirmDeleteModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="glass rounded-3xl w-full max-w-md p-6 text-center space-y-5 border border-rose-400/40">
             <div class="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-400/35 mx-auto flex items-center justify-center text-3xl">🗑️</div>
             <div class="space-y-1.5">
-                <h3 class="font-gala text-2xl font-bold text-white">¿Borrar esta pregunta?</h3>
+                <h3 id="confirmDeleteTitle" class="font-gala text-2xl font-bold text-white">¿Confirmar borrado?</h3>
                 <p id="confirmDeleteText" class="text-sm text-slate-300"></p>
-                <p class="text-xs text-slate-400">El cambio se aplicará cuando pulses <strong>Guardar cambios</strong> en el editor.</p>
+                <p id="confirmDeleteSub" class="text-xs text-slate-400"></p>
             </div>
             <div class="flex gap-2.5">
                 <button type="button" data-close-modal="confirmDeleteModal" class="flex-1 px-4 py-2.5 rounded-xl glass hover:bg-white/10 text-sm font-semibold cursor-pointer">Cancelar</button>
@@ -427,7 +447,7 @@
 
         // Estado Editor & Fotomatón
         let editorDraft = null;
-        let pendingDeleteCatIdx = null;
+        let pendingConfirmAction = null;
         let activeBoothFriend = null;
         let webcamStream = null;
         let isCountingDown = false;
@@ -1841,13 +1861,27 @@
             reader.readAsDataURL(file);
             e.target.value = '';
         }
-        async function removeCurrentPhoto() {
+        function removeCurrentPhoto() {
             if (!activeBoothFriend) return;
-            delete galaConfig.photos[activeBoothFriend];
-            broadcastSync();
-            await saveConfigRemote();
-            selectBoothPerson(activeBoothFriend);
-            document.getElementById('boothStatus').textContent = `Foto eliminada.`;
+            if (!galaConfig.photos || !galaConfig.photos[activeBoothFriend]) {
+                showToast("Este participante no tiene foto");
+                return;
+            }
+            const name = activeBoothFriend;
+            openConfirmDialog({
+                title: '¿Quitar esta foto?',
+                message: `Se eliminará la foto de <strong class="text-amber-200">${esc(name)}</strong>.`,
+                subtext: 'Se sustituirá por sus iniciales hasta que subas o hagas otra.',
+                confirmLabel: 'Sí, quitar',
+                onConfirm: async () => {
+                    delete galaConfig.photos[name];
+                    broadcastSync();
+                    await saveConfigRemote();
+                    selectBoothPerson(name);
+                    document.getElementById('boothStatus').textContent = `Foto eliminada.`;
+                    showToast("Foto eliminada");
+                }
+            });
         }
 
         /* Editor */
@@ -1897,14 +1931,47 @@
             editorDraft.friends[target] = tmp;
             renderEdFriends();
         }
+        function openConfirmDialog({ title = '¿Confirmar borrado?', message = '', subtext = '', confirmLabel = 'Sí, borrar', onConfirm }) {
+            pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+            const tEl = document.getElementById('confirmDeleteTitle');
+            const mEl = document.getElementById('confirmDeleteText');
+            const sEl = document.getElementById('confirmDeleteSub');
+            const bEl = document.getElementById('btnConfirmDeleteCat');
+            if (tEl) tEl.textContent = title;
+            if (mEl) mEl.innerHTML = message;
+            if (sEl) {
+                sEl.innerHTML = subtext;
+                sEl.classList.toggle('hidden', !subtext);
+            }
+            if (bEl) bEl.textContent = confirmLabel;
+            openModal('confirmDeleteModal');
+        }
+
+        async function runConfirmedAction() {
+            const fn = pendingConfirmAction;
+            pendingConfirmAction = null;
+            closeModal('confirmDeleteModal');
+            if (fn) await fn();
+        }
+
         function deleteFriend(idx) {
-            if (!editorDraft) return;
+            if (!editorDraft || editorDraft.friends[idx] === undefined) return;
             if (editorDraft.friends.length <= 1) {
                 showToast("Debe haber al menos un participante");
                 return;
             }
-            editorDraft.friends.splice(idx, 1);
-            renderEdFriends();
+            const name = editorDraft.friends[idx];
+            openConfirmDialog({
+                title: '¿Quitar participante?',
+                message: `Vas a quitar a <strong class="text-amber-200">${esc(name || 'Sin nombre')}</strong> de la gala.`,
+                subtext: 'El cambio se aplicará cuando pulses <strong>Guardar cambios</strong> en el editor.',
+                confirmLabel: 'Sí, quitar',
+                onConfirm: () => {
+                    editorDraft.friends.splice(idx, 1);
+                    renderEdFriends();
+                    showToast("Participante quitado (pulsa Guardar cambios)");
+                }
+            });
         }
         function renderEdSections() {
             const box = document.getElementById('edSections');
@@ -1935,25 +2002,37 @@
             renderEdCats();
         }
         function deleteSection(idx) {
-            if (!editorDraft) return;
+            if (!editorDraft || !editorDraft.sections[idx]) return;
             if (editorDraft.sections.length <= 1) {
                 showToast("Debe haber al menos una sección en la gala");
                 return;
             }
             const removed = editorDraft.sections[idx];
-            editorDraft.sections.splice(idx, 1);
-            const fallback = editorDraft.sections[0];
-            let moved = 0;
-            editorDraft.categories.forEach(c => {
-                if (c.sectionId === removed.id) {
-                    c.sectionId = fallback.id;
-                    c.section = fallback.name;
-                    moved++;
+            const affectedCount = editorDraft.categories.filter(c => c.sectionId === removed.id).length;
+            const fallback = editorDraft.sections.find((_, i) => i !== idx);
+            openConfirmDialog({
+                title: '¿Borrar esta sección?',
+                message: `Vas a eliminar la sección <strong class="text-amber-200">${esc(removed.name || 'Sin nombre')}</strong>.`,
+                subtext: affectedCount > 0
+                    ? `Sus <strong>${affectedCount} ${affectedCount === 1 ? 'pregunta se moverá' : 'preguntas se moverán'}</strong> a "${esc(fallback.name)}".`
+                    : 'Esta sección no tiene preguntas asignadas.',
+                confirmLabel: 'Sí, borrar',
+                onConfirm: () => {
+                    editorDraft.sections.splice(idx, 1);
+                    const nextFallback = editorDraft.sections[0];
+                    let moved = 0;
+                    editorDraft.categories.forEach(c => {
+                        if (c.sectionId === removed.id) {
+                            c.sectionId = nextFallback.id;
+                            c.section = nextFallback.name;
+                            moved++;
+                        }
+                    });
+                    renderEdSections();
+                    renderEdCats();
+                    showToast(moved > 0 ? `Sección eliminada (${moved} ${moved === 1 ? 'pregunta movida' : 'preguntas movidas'} a "${nextFallback.name}")` : "Sección eliminada");
                 }
             });
-            renderEdSections();
-            renderEdCats();
-            showToast(moved > 0 ? `Sección eliminada (${moved} ${moved === 1 ? 'pregunta movida' : 'preguntas movidas'} a "${fallback.name}")` : "Sección eliminada");
         }
         function addCategoryInSection(sectionId) {
             if (!editorDraft) return;
@@ -2080,24 +2159,35 @@
                 showToast("Debe haber al menos una pregunta en la gala");
                 return;
             }
-            pendingDeleteCatIdx = idx;
             const cat = editorDraft.categories[idx];
-            const txt = document.getElementById('confirmDeleteText');
-            if (txt) {
-                txt.innerHTML = `Vas a eliminar <strong class="text-amber-200">${esc(cat.title || 'Sin título')}</strong> (${esc(getCatSection(cat))}).`;
-            }
-            openModal('confirmDeleteModal');
+            openConfirmDialog({
+                title: '¿Borrar esta pregunta?',
+                message: `Vas a eliminar <strong class="text-amber-200">${esc(cat.title || 'Sin título')}</strong> (${esc(getCatSection(cat, editorDraft))}).`,
+                subtext: 'El cambio se aplicará cuando pulses <strong>Guardar cambios</strong> en el editor.',
+                confirmLabel: 'Sí, borrar',
+                onConfirm: () => {
+                    editorDraft.categories.splice(idx, 1);
+                    renderEdSections();
+                    renderEdCats();
+                    showToast("Pregunta eliminada (pulsa Guardar cambios)");
+                }
+            });
         }
 
-        function confirmDeleteCategory() {
-            if (pendingDeleteCatIdx !== null && editorDraft && editorDraft.categories.length > 1) {
-                editorDraft.categories.splice(pendingDeleteCatIdx, 1);
-                renderEdSections();
-                renderEdCats();
-                showToast("Pregunta eliminada (pulsa Guardar cambios)");
-            }
-            pendingDeleteCatIdx = null;
-            closeModal('confirmDeleteModal');
+        function askClearCatImage(idx) {
+            if (!editorDraft || !editorDraft.categories[idx] || !editorDraft.categories[idx].iconImage) return;
+            const cat = editorDraft.categories[idx];
+            openConfirmDialog({
+                title: '¿Quitar imagen?',
+                message: `Se quitará la imagen personalizada de <strong class="text-amber-200">${esc(cat.title || 'esta pregunta')}</strong>.`,
+                subtext: `Volverá a mostrarse el icono ${esc(cat.icon || '🏆')}.`,
+                confirmLabel: 'Sí, quitar',
+                onConfirm: () => {
+                    editorDraft.categories[idx].iconImage = '';
+                    renderEdCats();
+                    showToast("Imagen quitada (pulsa Guardar cambios)");
+                }
+            });
         }
         async function saveEditor() {
             if (!requireAdmin('editor')) return;
@@ -2117,6 +2207,145 @@
             renderApp();
             showToast("Cambios guardados");
         }
+        function openVotesManager() {
+            if (!requireAdmin('editor')) return;
+            renderVotesManager();
+            openModal('votesManagerModal');
+        }
+
+        function renderVotesManager() {
+            const listEl = document.getElementById('votesManagerList');
+            const sumEl = document.getElementById('votesManagerSummary');
+            const resetAllBtn = document.getElementById('btnResetVotes');
+            if (!listEl) return;
+
+            const cats = galaConfig.categories || [];
+            let totalAnswers = 0;
+            cats.forEach(c => {
+                totalAnswers += allVotes.filter(v => v.answers && v.answers[c.id]).length;
+            });
+
+            if (sumEl) {
+                sumEl.textContent = `${totalAnswers} ${totalAnswers === 1 ? 'respuesta registrada' : 'respuestas registradas'} entre ${allVotes.length} ${allVotes.length === 1 ? 'votante' : 'votantes'}.`;
+            }
+            if (resetAllBtn) {
+                resetAllBtn.disabled = allVotes.length === 0;
+                resetAllBtn.classList.toggle('opacity-40', allVotes.length === 0);
+            }
+
+            listEl.innerHTML = cats.map(cat => {
+                const entries = allVotes
+                    .filter(v => v.answers && v.answers[cat.id])
+                    .map(v => ({ voter: v.voterName, pick: v.answers[cat.id] }));
+                return `
+                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+                        <div class="flex items-start justify-between gap-3 flex-wrap">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+                                    ${catIconHTML(cat, 30)}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-bold text-sm text-white truncate">${esc(cat.title)}</div>
+                                    <div class="flex items-center gap-2 flex-wrap text-[11px] text-slate-400">
+                                        <span class="text-amber-200/90">${esc(getCatSection(cat))}</span>
+                                        <span>·</span>
+                                        <span class="${entries.length > 0 ? 'text-emerald-300 font-semibold' : ''}">${entries.length} ${entries.length === 1 ? 'respuesta' : 'respuestas'}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" data-action="clear-cat-votes" data-cat-id="${esc(cat.id)}" ${entries.length === 0 ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 text-xs font-bold disabled:opacity-35 cursor-pointer shrink-0">
+                                🗑️ Vaciar
+                            </button>
+                        </div>
+                        ${entries.length > 0
+                            ? `<div class="flex flex-wrap gap-1.5 pt-1">
+                                ${entries.map(e => `<span class="px-2.5 py-1 rounded-full bg-black/35 border border-white/10 text-xs text-slate-200"><strong class="text-amber-200">${esc(e.voter)}</strong> → ${esc(e.pick)}</span>`).join('')}
+                               </div>`
+                            : `<div class="text-xs text-slate-500 italic">Sin respuestas registradas en esta pregunta.</div>`
+                        }
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function askClearCategoryVotes(catId) {
+            if (!requireAdmin('editor')) return;
+            const cat = (galaConfig.categories || []).find(c => c.id === catId);
+            if (!cat) return;
+            const count = allVotes.filter(v => v.answers && v.answers[catId]).length;
+            if (count === 0) return;
+            openConfirmDialog({
+                title: '¿Vaciar respuestas de esta pregunta?',
+                message: `Se borrarán las <strong>${count} ${count === 1 ? 'respuesta' : 'respuestas'}</strong> de <strong class="text-amber-200">${esc(cat.title)}</strong>.`,
+                subtext: 'Las respuestas del resto de preguntas se mantendrán intactas.',
+                confirmLabel: 'Sí, vaciar',
+                onConfirm: () => clearVotesForCategory(catId, cat.title)
+            });
+        }
+
+        async function clearVotesForCategory(catId, catTitle = '') {
+            if (!requireAdmin('editor')) return;
+            const nextVotes = [];
+            const docsToUpdate = [];
+            const docsToDelete = [];
+
+            allVotes.forEach(v => {
+                if (v.answers && v.answers[catId] !== undefined) {
+                    const updatedAnswers = { ...v.answers };
+                    delete updatedAnswers[catId];
+                    const docId = v.id || (v.voterName || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                    if (Object.keys(updatedAnswers).length === 0) {
+                        if (docId) docsToDelete.push(docId);
+                    } else {
+                        const updated = { ...v, answers: updatedAnswers };
+                        nextVotes.push(updated);
+                        if (docId) docsToUpdate.push({ docId, data: updated });
+                    }
+                } else {
+                    nextVotes.push(v);
+                }
+            });
+
+            allVotes = nextVotes;
+            if (liveState.activeCatId === catId) {
+                liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
+                await saveLiveStateRemote();
+            }
+            broadcastSync();
+
+            if (isCloudConnected && fb.db && fb.user && fb.mod && isAdmin) {
+                try {
+                    const ops = [];
+                    docsToDelete.forEach(docId => {
+                        ops.push(fb.mod.deleteDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId)));
+                    });
+                    docsToUpdate.forEach(({ docId, data }) => {
+                        const payload = { voterName: data.voterName, answers: data.answers, timestamp: data.timestamp || Date.now() };
+                        ops.push(fb.mod.setDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId), payload));
+                    });
+                    await Promise.all(ops);
+                } catch (e) {
+                    console.warn("Firebase clear category votes error:", e);
+                    showToast("Error al vaciar respuestas en Firebase");
+                }
+            }
+
+            renderVotesManager();
+            renderApp();
+            showToast(`Respuestas de "${catTitle || 'la pregunta'}" vaciadas`);
+        }
+
+        function askResetAllVotes() {
+            if (!requireAdmin('editor')) return;
+            openConfirmDialog({
+                title: '¿Vaciar TODAS las respuestas?',
+                message: `Se borrarán todas las respuestas de <strong>${allVotes.length} ${allVotes.length === 1 ? 'votante' : 'votantes'}</strong> en todas las preguntas.`,
+                subtext: 'Esta acción no se puede deshacer y dejará la gala a 0 votos.',
+                confirmLabel: 'Sí, vaciar todo',
+                onConfirm: () => resetVotesOnly()
+            });
+        }
+
         async function resetVotesOnly() {
             if (!requireAdmin('editor')) return;
             allVotes = [];
@@ -2131,8 +2360,8 @@
                     await Promise.all(ops);
                 } catch (e) { console.warn("Firebase reset error:", e); }
             }
-            showToast("Votos reiniciados a 0");
-            closeModal('editorModal');
+            showToast("Todas las respuestas han sido vaciadas");
+            closeModal('votesManagerModal');
             renderApp();
         }
         async function saveConfigRemote() {
@@ -2313,13 +2542,8 @@
                 else if (a === 'sec-down') moveSection(Number(btn.dataset.idx), 1);
                 else if (a === 'del-sec') deleteSection(Number(btn.dataset.idx));
                 else if (a === 'add-cat-in-section') addCategoryInSection(btn.dataset.secId);
-                else if (a === 'clear-cat-img') {
-                    const i = Number(btn.dataset.idx);
-                    if (editorDraft && editorDraft.categories[i]) {
-                        editorDraft.categories[i].iconImage = '';
-                        renderEdCats();
-                    }
-                }
+                else if (a === 'clear-cat-img') askClearCatImage(Number(btn.dataset.idx));
+                else if (a === 'clear-cat-votes') askClearCategoryVotes(btn.dataset.catId);
             });
 
             document.addEventListener('input', (e) => {
@@ -2434,14 +2658,16 @@
                 ensureSections(editorDraft);
                 addCategoryInSection(editorDraft.sections[0].id);
             });
-            document.getElementById('btnConfirmDeleteCat')?.addEventListener('click', confirmDeleteCategory);
+            document.getElementById('btnConfirmDeleteCat')?.addEventListener('click', runConfirmedAction);
             document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
-            document.getElementById('btnResetVotes')?.addEventListener('click', resetVotesOnly);
+            document.getElementById('btnOpenVotesManager')?.addEventListener('click', openVotesManager);
+            document.getElementById('btnResetVotes')?.addEventListener('click', askResetAllVotes);
             document.getElementById('adminLoginForm')?.addEventListener('submit', adminLoginSubmit);
 
             document.addEventListener('keydown', (e) => {
                 if (currentMode !== 'tv' || !canUseAdminTools()) return;
                 if (!document.getElementById('editorModal').classList.contains('hidden') ||
+                    !document.getElementById('votesManagerModal').classList.contains('hidden') ||
                     !document.getElementById('boothModal').classList.contains('hidden') ||
                     !document.getElementById('qrModal').classList.contains('hidden') ||
                     !document.getElementById('confirmDeleteModal').classList.contains('hidden') ||
