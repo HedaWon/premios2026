@@ -245,9 +245,15 @@
                         <input id="edSub" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Participantes (separados por comas)</label>
-                    <input id="edFriends" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">Participantes</h3>
+                            <p class="text-[11px] text-slate-400">Añade, edita o reordena las personas que participan en la gala.</p>
+                        </div>
+                        <button type="button" id="btnAddFriend" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-xs font-bold text-emerald-200 cursor-pointer">+ Añadir participante</button>
+                    </div>
+                    <div id="edFriendsList" class="space-y-2"></div>
                 </div>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1848,13 +1854,57 @@
         function openEditor() {
             if (!requireAdmin('editor')) return;
             editorDraft = JSON.parse(JSON.stringify(galaConfig));
+            if (!Array.isArray(editorDraft.friends) || editorDraft.friends.length === 0) {
+                editorDraft.friends = ['Participante 1'];
+            }
+            if (!editorDraft.photos) editorDraft.photos = {};
             ensureSections(editorDraft);
             document.getElementById('edTitle').value = editorDraft.title;
             document.getElementById('edSub').value = editorDraft.subtitle;
-            document.getElementById('edFriends').value = editorDraft.friends.join(', ');
+            renderEdFriends();
             renderEdSections();
             renderEdCats();
             openModal('editorModal');
+        }
+        function renderEdFriends() {
+            const box = document.getElementById('edFriendsList');
+            if (!box || !editorDraft) return;
+            if (!Array.isArray(editorDraft.friends)) editorDraft.friends = [];
+            box.innerHTML = editorDraft.friends.map((name, fIdx) => {
+                const col = COLORS[fIdx % COLORS.length];
+                const photo = editorDraft.photos && editorDraft.photos[name];
+                const badge = photo
+                    ? `<span class="inline-flex rounded-full overflow-hidden shrink-0 border-2" style="width:30px;height:30px;border-color:${col.main}"><img src="${photo}" alt="${esc(name)}" class="w-full h-full object-cover" /></span>`
+                    : `<span class="inline-flex items-center justify-center rounded-full shrink-0 font-extrabold text-[11px] text-slate-950" style="width:30px;height:30px;background:linear-gradient(135deg,${col.light},${col.main})">${esc(getInitials(name))}</span>`;
+                return `
+                    <div class="flex items-center gap-2 p-2 rounded-2xl bg-emerald-500/10 border border-emerald-400/25">
+                        <span class="w-6 text-center text-xs font-extrabold text-emerald-200/80 shrink-0">${fIdx + 1}</span>
+                        ${badge}
+                        <input data-friend-idx="${fIdx}" value="${esc(name)}" placeholder="Nombre del participante" class="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400" />
+                        <button type="button" data-action="friend-up" data-idx="${fIdx}" ${fIdx === 0 ? 'disabled' : ''} title="Subir participante" class="px-2.5 py-1.5 rounded-lg glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↑</button>
+                        <button type="button" data-action="friend-down" data-idx="${fIdx}" ${fIdx === editorDraft.friends.length - 1 ? 'disabled' : ''} title="Bajar participante" class="px-2.5 py-1.5 rounded-lg glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↓</button>
+                        <button type="button" data-action="del-friend" data-idx="${fIdx}" title="Quitar participante" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                    </div>
+                `;
+            }).join('');
+        }
+        function moveFriend(idx, dir) {
+            if (!editorDraft) return;
+            const target = idx + dir;
+            if (target < 0 || target >= editorDraft.friends.length) return;
+            const tmp = editorDraft.friends[idx];
+            editorDraft.friends[idx] = editorDraft.friends[target];
+            editorDraft.friends[target] = tmp;
+            renderEdFriends();
+        }
+        function deleteFriend(idx) {
+            if (!editorDraft) return;
+            if (editorDraft.friends.length <= 1) {
+                showToast("Debe haber al menos un participante");
+                return;
+            }
+            editorDraft.friends.splice(idx, 1);
+            renderEdFriends();
         }
         function renderEdSections() {
             const box = document.getElementById('edSections');
@@ -2053,9 +2103,11 @@
             if (!requireAdmin('editor')) return;
             editorDraft.title = document.getElementById('edTitle').value.trim() || DEFAULT_CONFIG.title;
             editorDraft.subtitle = document.getElementById('edSub').value.trim();
-            const list = document.getElementById('edFriends').value.split(',').map(s => s.trim()).filter(Boolean);
-            if (list.length) editorDraft.friends = list;
-            editorDraft.photos = galaConfig.photos || {};
+            const list = (editorDraft.friends || []).map(s => String(s || '').trim()).filter(Boolean);
+            const uniqueList = [...new Set(list)];
+            if (uniqueList.length) editorDraft.friends = uniqueList;
+            else editorDraft.friends = galaConfig.friends;
+            editorDraft.photos = { ...(galaConfig.photos || {}), ...(editorDraft.photos || {}) };
             sortCategoriesBySections(editorDraft);
             galaConfig = editorDraft;
             broadcastSync();
@@ -2254,6 +2306,9 @@
                 else if (a === 'reset-vote-flow') { voteState = { voterName: '', step: 0, answers: {}, livePick: '' }; renderApp(); }
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
                 else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
+                else if (a === 'friend-up') moveFriend(Number(btn.dataset.idx), -1);
+                else if (a === 'friend-down') moveFriend(Number(btn.dataset.idx), 1);
+                else if (a === 'del-friend') deleteFriend(Number(btn.dataset.idx));
                 else if (a === 'sec-up') moveSection(Number(btn.dataset.idx), -1);
                 else if (a === 'sec-down') moveSection(Number(btn.dataset.idx), 1);
                 else if (a === 'del-sec') deleteSection(Number(btn.dataset.idx));
@@ -2269,6 +2324,17 @@
 
             document.addEventListener('input', (e) => {
                 const t = e.target;
+                if (t && t.dataset && t.dataset.friendIdx !== undefined && editorDraft) {
+                    const fIdx = Number(t.dataset.friendIdx);
+                    const oldName = editorDraft.friends[fIdx];
+                    const newName = t.value;
+                    if (oldName && oldName !== newName && editorDraft.photos && editorDraft.photos[oldName]) {
+                        editorDraft.photos[newName] = editorDraft.photos[oldName];
+                        delete editorDraft.photos[oldName];
+                    }
+                    editorDraft.friends[fIdx] = newName;
+                    return;
+                }
                 if (t && t.dataset && t.dataset.secIdx !== undefined && editorDraft) {
                     const sIdx = Number(t.dataset.secIdx);
                     const sec = editorDraft.sections[sIdx];
@@ -2289,6 +2355,10 @@
 
             document.addEventListener('change', (e) => {
                 const t = e.target;
+                if (t && t.dataset && t.dataset.friendIdx !== undefined && editorDraft) {
+                    renderEdFriends();
+                    return;
+                }
                 if (t && t.dataset && t.dataset.secIdx !== undefined && editorDraft) {
                     renderEdCats();
                     return;
@@ -2339,6 +2409,15 @@
             document.getElementById('snapBtn')?.addEventListener('click', takePhotoCountdown);
             document.getElementById('boothFileInput')?.addEventListener('change', handlePhotoUpload);
             document.getElementById('btnRemovePhoto')?.addEventListener('click', removeCurrentPhoto);
+            document.getElementById('btnAddFriend')?.addEventListener('click', () => {
+                if (!editorDraft) return;
+                if (!Array.isArray(editorDraft.friends)) editorDraft.friends = [];
+                editorDraft.friends.push(`Participante ${editorDraft.friends.length + 1}`);
+                renderEdFriends();
+                const inputs = document.querySelectorAll('#edFriendsList input[data-friend-idx]');
+                const last = inputs[inputs.length - 1];
+                if (last) { last.focus(); last.select(); }
+            });
             document.getElementById('btnAddSection')?.addEventListener('click', () => {
                 if (!editorDraft) return;
                 ensureSections(editorDraft);
