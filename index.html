@@ -68,6 +68,33 @@
             from { opacity: 0; transform: translateY(24px) scale(0.97); }
             to { opacity: 1; transform: translateY(0) scale(1); }
         }
+        @keyframes zoomInDramatic {
+            from { opacity: 0; transform: scale(0.65); }
+            65% { opacity: 1; transform: scale(1.04); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(70px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes flipIn3D {
+            from { opacity: 0; transform: perspective(900px) rotateY(70deg) scale(0.92); }
+            to { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+        }
+        @keyframes bounceInFestive {
+            0% { opacity: 0; transform: scale(0.45) translateY(-30px); }
+            55% { opacity: 1; transform: scale(1.07) translateY(8px); }
+            78% { transform: scale(0.96) translateY(-4px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes blurFocusIn {
+            from { opacity: 0; filter: blur(16px); transform: scale(1.08); }
+            to { opacity: 1; filter: blur(0px); transform: scale(1); }
+        }
+        @keyframes curtainReveal {
+            from { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateY(-18px); }
+            to { opacity: 1; clip-path: inset(0 0 0% 0); transform: translateY(0); }
+        }
         @keyframes floatSlow {
             0%, 100% { transform: translateY(0px); }
             50% { transform: translateY(-9px); }
@@ -76,7 +103,13 @@
             0%, 100% { box-shadow: 0 0 22px rgba(245, 197, 66, 0.35); }
             50% { box-shadow: 0 0 44px rgba(245, 197, 66, 0.72); }
         }
-        .animate-in { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .animate-in, .anim-fade-up { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-zoom-in { animation: zoomInDramatic 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-slide-right { animation: slideInRight 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-flip-in { animation: flipIn3D 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-bounce-in { animation: bounceInFestive 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-blur-in { animation: blurFocusIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-curtain { animation: curtainReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .animate-float { animation: floatSlow 3.8s ease-in-out infinite; }
         .animate-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
 
@@ -238,6 +271,22 @@
         </div>
     </div>
 
+    <!-- MODAL: CONFIRMAR BORRADO DE PREGUNTA -->
+    <div id="confirmDeleteModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-md p-6 text-center space-y-5 border border-rose-400/40">
+            <div class="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-400/35 mx-auto flex items-center justify-center text-3xl">🗑️</div>
+            <div class="space-y-1.5">
+                <h3 class="font-gala text-2xl font-bold text-white">¿Borrar esta pregunta?</h3>
+                <p id="confirmDeleteText" class="text-sm text-slate-300"></p>
+                <p class="text-xs text-slate-400">El cambio se aplicará cuando pulses <strong>Guardar cambios</strong> en el editor.</p>
+            </div>
+            <div class="flex gap-2.5">
+                <button type="button" data-close-modal="confirmDeleteModal" class="flex-1 px-4 py-2.5 rounded-xl glass hover:bg-white/10 text-sm font-semibold cursor-pointer">Cancelar</button>
+                <button type="button" id="btnConfirmDeleteCat" class="flex-1 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm cursor-pointer">Sí, borrar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL: LOGIN ADMIN -->
     <div id="adminLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <form id="adminLoginForm" class="glass rounded-3xl w-full max-w-md p-6 space-y-5 border border-amber-400/30">
@@ -279,15 +328,32 @@
             { main: '#fb923c', dark: '#c2410c', light: '#fed7aa' }
         ];
 
+        const ICON_PRESETS = [
+            '🏆', '👑', '🥇', '🥈', '🥉', '⭐', '✨', '🎉',
+            '⏰', '😂', '🪩', '🎭', '🍕', '🍻', '🎤', '📸',
+            '🎬', '❤️', '🔥', '💎', '✈️', '🎮', '💤', '🤦',
+            '🥳', '🎵', '💅', '🤓', '🐶', '🐱', '🚀', '🤯', '👀'
+        ];
+
+        const ANIMATION_OPTIONS = [
+            { value: 'fade-up', label: '✨ Subida suave' },
+            { value: 'zoom-in', label: '🔍 Zoom dramático' },
+            { value: 'slide-right', label: '➡️ Deslizar lateral' },
+            { value: 'flip-in', label: '🔄 Giro 3D' },
+            { value: 'bounce-in', label: '🎉 Rebote festivo' },
+            { value: 'blur-in', label: '🎬 Enfoque cine' },
+            { value: 'curtain', label: '🎭 Telón vertical' }
+        ];
+
         const DEFAULT_CONFIG = {
             title: "Gala de Premios del Año",
             subtitle: "Edición Especial Carla & Joan • En Directo",
             friends: ["Carla", "Joan"],
             categories: [
-                { id: "cat_1", title: "Premio al Más Puntual", subtitle: "Por llegar siempre cuando ya hemos pedido la segunda ronda.", icon: "⏰", mode: "previa" },
-                { id: "cat_2", title: "Mejor Meme del Año", subtitle: "Responsable oficial de reventar el grupo de WhatsApp a las 3 AM.", icon: "😂", mode: "previa" },
-                { id: "cat_3", title: "Rey o Reina de la Fiesta", subtitle: "¡Votación en vivo! Última persona en salir del local.", icon: "🪩", mode: "vivo" },
-                { id: "cat_4", title: "Premio al Más Drama", subtitle: "¡Votación en vivo! Porque una anécdota siempre merece una trilogía.", icon: "🎭", mode: "vivo" }
+                { id: "cat_1", title: "Premio al Más Puntual", subtitle: "Por llegar siempre cuando ya hemos pedido la segunda ronda.", icon: "⏰", iconImage: "", section: "Previa · Calentamiento", animation: "fade-up", mode: "previa" },
+                { id: "cat_2", title: "Mejor Meme del Año", subtitle: "Responsable oficial de reventar el grupo de WhatsApp a las 3 AM.", icon: "😂", iconImage: "", section: "Previa · Humor", animation: "bounce-in", mode: "previa" },
+                { id: "cat_3", title: "Rey o Reina de la Fiesta", subtitle: "¡Votación en vivo! Última persona en salir del local.", icon: "🪩", iconImage: "", section: "En Vivo · Gran Noche", animation: "zoom-in", mode: "vivo" },
+                { id: "cat_4", title: "Premio al Más Drama", subtitle: "¡Votación en vivo! Porque una anécdota siempre merece una trilogía.", icon: "🎭", iconImage: "", section: "En Vivo · Especiales", animation: "flip-in", mode: "vivo" }
             ],
             photos: {},
             customShareBaseUrl: ""
@@ -340,6 +406,7 @@
 
         // Estado Editor & Fotomatón
         let editorDraft = null;
+        let pendingDeleteCatIdx = null;
         let activeBoothFriend = null;
         let webcamStream = null;
         let isCountingDown = false;
@@ -410,6 +477,20 @@
         function getInitials(name) {
             const parts = String(name || '?').trim().split(/\s+/);
             return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
+        }
+        function getCatSection(cat) {
+            return String(cat?.section || '').trim() || 'General';
+        }
+        function catAnimClass(cat) {
+            const val = cat?.animation || 'fade-up';
+            return ANIMATION_OPTIONS.some(o => o.value === val) ? `anim-${val}` : 'anim-fade-up';
+        }
+        function catIconHTML(cat, sizePx = 56, extraClass = '') {
+            if (cat && cat.iconImage) {
+                return `<span class="inline-flex items-center justify-center rounded-2xl overflow-hidden shrink-0 shadow-lg border border-amber-300/30 bg-black/30 ${extraClass}" style="width:${sizePx}px;height:${sizePx}px"><img src="${cat.iconImage}" alt="${esc(cat.title || 'Icono')}" class="w-full h-full object-cover" /></span>`;
+            }
+            const fs = Math.max(14, Math.round(sizePx * 0.85));
+            return `<span class="inline-flex items-center justify-center leading-none ${extraClass}" style="font-size:${fs}px">${esc(cat?.icon || '🏆')}</span>`;
         }
         function getFriendColor(name) {
             const idx = galaConfig.friends.indexOf(name);
@@ -770,13 +851,18 @@
                 } else {
                     const pick = voteState.livePick;
                     bodyHTML = `
-                        <div class="space-y-5 animate-in">
+                        <div class="space-y-5 ${catAnimClass(activeLiveCat)}">
                             <div class="text-center">
-                                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-xs font-bold uppercase tracking-widest mb-3">
-                                    <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
-                                    Votación en Vivo ${remSec !== null ? `· <span class="live-timer-value">${remSec}s</span>` : ''}
+                                <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
+                                    <span class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-xs font-bold uppercase tracking-widest">
+                                        <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+                                        Votación en Vivo ${remSec !== null ? `· <span class="live-timer-value">${remSec}s</span>` : ''}
+                                    </span>
+                                    <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
+                                        ${esc(getCatSection(activeLiveCat))}
+                                    </span>
                                 </div>
-                                <div class="text-5xl mb-2">${esc(activeLiveCat.icon || '🏆')}</div>
+                                <div class="flex justify-center mb-2">${catIconHTML(activeLiveCat, 64)}</div>
                                 <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(activeLiveCat.title)}</h2>
                                 <p class="text-sm text-slate-300 mt-1">${esc(activeLiveCat.subtitle || '')}</p>
                             </div>
@@ -834,12 +920,17 @@
                 const currentPick = voteState.answers[cat.id];
                 const isLast = voteState.step === previaCats.length;
                 bodyHTML = `
-                    <div class="space-y-5 animate-in">
+                    <div class="space-y-5 ${catAnimClass(cat)}">
                         <div class="text-center">
-                            <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider mb-3">
-                                Votación Previa ${voteState.step} de ${previaCats.length}
-                            </span>
-                            <div class="text-5xl mb-2">${esc(cat.icon || '🏆')}</div>
+                            <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
+                                <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
+                                    Previa ${voteState.step} de ${previaCats.length}
+                                </span>
+                                <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
+                                    ${esc(getCatSection(cat))}
+                                </span>
+                            </div>
+                            <div class="flex justify-center mb-2">${catIconHTML(cat, 64)}</div>
                             <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                             <p class="text-sm text-slate-300 mt-1">${esc(cat.subtitle || '')}</p>
                         </div>
@@ -944,10 +1035,22 @@
            ========================================================= */
         function buildSlides() {
             slides = [{ type: 'intro' }];
-            galaConfig.categories.forEach((_, i) => {
-                slides.push({ type: 'cat-intro', catIdx: i });
-                slides.push({ type: 'cat-chart', catIdx: i });
-                slides.push({ type: 'leaderboard', catIdx: i });
+            let lastSection = null;
+            const sectionOrder = [];
+            galaConfig.categories.forEach((cat) => {
+                const sec = getCatSection(cat);
+                if (sec !== lastSection) {
+                    sectionOrder.push(sec);
+                    slides.push({ type: 'section-intro', sectionName: sec, sectionIdx: sectionOrder.length });
+                    lastSection = sec;
+                }
+                const catIdx = galaConfig.categories.indexOf(cat);
+                slides.push({ type: 'cat-intro', catIdx });
+                slides.push({ type: 'cat-chart', catIdx });
+                slides.push({ type: 'leaderboard', catIdx });
+            });
+            slides.forEach(s => {
+                if (s.type === 'section-intro') s.totalSections = sectionOrder.length;
             });
             slides.push({ type: 'finale' });
             if (currentSlide >= slides.length) currentSlide = 0;
@@ -1049,6 +1152,24 @@
                         </div>
                     </div>
                 `;
+            } else if (slide.type === 'section-intro') {
+                const secCats = galaConfig.categories.filter(c => getCatSection(c) === slide.sectionName);
+                stage.innerHTML = `
+                    <div class="text-center max-w-4xl space-y-6 anim-blur-in px-4">
+                        <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-bold uppercase tracking-[0.28em]">
+                            Sección ${slide.sectionIdx} de ${slide.totalSections}
+                        </span>
+                        <h2 class="font-gala text-5xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(slide.sectionName)}</h2>
+                        <div class="flex flex-wrap justify-center gap-3 pt-2">
+                            ${secCats.map(c => `
+                                <div class="glass px-4 py-2.5 rounded-2xl flex items-center gap-2.5">
+                                    ${catIconHTML(c, 26)}
+                                    <span class="text-sm font-bold text-slate-100">${esc(c.title)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
             } else if (slide.type === 'cat-intro') {
                 const cat = galaConfig.categories[slide.catIdx];
                 const isLiveCat = (cat.mode || 'previa') === 'vivo';
@@ -1057,16 +1178,19 @@
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
 
                 stage.innerHTML = `
-                    <div class="text-center max-w-4xl space-y-5 animate-in px-2">
+                    <div class="text-center max-w-4xl space-y-5 ${catAnimClass(cat)} px-2">
                         <div class="flex items-center justify-center gap-2 flex-wrap">
+                            <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
+                                ${esc(getCatSection(cat))}
+                            </span>
                             <span class="inline-block px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-widest">
                                 Categoría ${slide.catIdx + 1} de ${galaConfig.categories.length}
                             </span>
-                            <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLiveCat ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-amber-400/20 border border-amber-400/40 text-amber-200'}">
+                            <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLiveCat ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">
                                 ${isLiveCat ? '🔴 Votación en Vivo' : '📋 Votación Previa'}
                             </span>
                         </div>
-                        <div class="text-7xl sm:text-8xl animate-float">${esc(cat.icon || '🏆')}</div>
+                        <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
                         <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                         <p class="text-lg sm:text-2xl text-slate-300 max-w-2xl mx-auto">${esc(cat.subtitle || '')}</p>
 
@@ -1227,9 +1351,9 @@
             }
 
             return `
-                <div class="w-full h-full flex flex-col items-center justify-between py-2 animate-in">
+                <div class="w-full h-full flex flex-col items-center justify-between py-2 ${catAnimClass(cat)}">
                     <div class="text-center">
-                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold">${esc(cat.icon || '🏆')} Resultados en tiempo real</p>
+                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} ${esc(getCatSection(cat))} · Resultados en tiempo real</p>
                         <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
 
@@ -1237,6 +1361,7 @@
                         <svg viewBox="0 0 1000 520" class="w-full h-full max-w-[1400px] max-h-[62vh] overflow-visible">
                             <defs>
                                 ${defs}
+                                ${cat.iconImage ? `<clipPath id="catCenterClip"><circle cx="500" cy="245" r="24"/></clipPath>` : ''}
                                 <filter id="wGlow" x="-30%" y="-30%" width="160%" height="160%">
                                     <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#F5C542" flood-opacity="0.75"/>
                                 </filter>
@@ -1244,8 +1369,11 @@
                             <circle cx="500" cy="260" r="182" fill="none" stroke="rgba(245,197,66,0.22)" stroke-width="1.5" stroke-dasharray="6 8"/>
                             ${paths}
                             <circle cx="500" cy="260" r="62" fill="#0b1022" stroke="rgba(245,197,66,0.45)" stroke-width="2"/>
-                            <text x="500" y="253" text-anchor="middle" font-size="30">${esc(cat.icon || '🏆')}</text>
-                            <text x="500" y="280" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">${winner.total} VOTOS</text>
+                            ${cat.iconImage
+                                ? `<image href="${cat.iconImage}" x="476" y="221" width="48" height="48" clip-path="url(#catCenterClip)" preserveAspectRatio="xMidYMid slice"/>`
+                                : `<text x="500" y="253" text-anchor="middle" font-size="30">${esc(cat.icon || '🏆')}</text>`
+                            }
+                            <text x="500" y="286" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">${winner.total} VOTOS</text>
                             ${rightSide.map(i => callout(i, true)).join('')}
                             ${leftSide.map(i => callout(i, false)).join('')}
                         </svg>
@@ -1364,7 +1492,7 @@
                             const w = getCategoryWinner(cat);
                             return `
                                 <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
-                                    <span class="text-xs text-slate-300 truncate">${esc(cat.icon || '🏆')} ${esc(cat.title)}</span>
+                                    <span class="text-xs text-slate-300 truncate inline-flex items-center gap-1.5">${catIconHTML(cat, 18)} <span class="truncate">${esc(cat.title)}</span></span>
                                     <strong class="text-xs text-amber-200 shrink-0">${w.total > 0 ? esc(w.isTie ? w.all.join('&') : w.name) : '—'}</strong>
                                 </div>
                             `;
@@ -1664,20 +1792,102 @@
         function renderEdCats() {
             const box = document.getElementById('edCategories');
             if (!box) return;
-            box.innerHTML = editorDraft.categories.map((c, i) => `
-                <div class="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                    <div class="flex flex-wrap sm:flex-nowrap gap-2">
-                        <input data-cat-idx="${i}" data-cat-field="icon" value="${esc(c.icon || '🏆')}" class="w-14 text-center px-2 py-2 rounded-xl bg-black/40 border border-white/15 text-lg" />
-                        <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
+            const sections = [...new Set(editorDraft.categories.map(c => getCatSection(c)))];
+            const datalistHTML = `<datalist id="sectionSuggestions">${sections.map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist>`;
+            box.innerHTML = datalistHTML + editorDraft.categories.map((c, i) => {
+                const iconVal = c.icon || '🏆';
+                const hasCustomEmoji = !ICON_PRESETS.includes(iconVal);
+                const iconOpts = [
+                    ...(hasCustomEmoji ? [iconVal] : []),
+                    ...ICON_PRESETS
+                ].map(em => `<option value="${esc(em)}" ${iconVal === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
+                const animVal = c.animation || 'fade-up';
+                const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
+
+                return `
+                <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <div class="w-10 h-10 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+                            ${catIconHTML(c, 36)}
+                        </div>
+                        <select data-cat-idx="${i}" data-cat-field="icon" title="Elegir icono" class="px-2 py-2 rounded-xl bg-black/60 border border-white/15 text-lg cursor-pointer">
+                            ${iconOpts}
+                        </select>
+                        <label title="Subir imagen personalizada" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1">
+                            🖼️ Imagen
+                            <input type="file" accept="image/*" data-cat-img-idx="${i}" class="hidden" />
+                        </label>
+                        ${c.iconImage ? `<button type="button" data-action="clear-cat-img" data-idx="${i}" title="Quitar imagen" class="px-2 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>` : ''}
+                        <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título de la pregunta" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
                         <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
                             <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
                             <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
                         </select>
-                        <button type="button" data-action="del-cat" data-idx="${i}" class="px-3 py-2 rounded-xl bg-rose-500/20 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                        <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
                     </div>
                     <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">Sección:</span>
+                            <input list="sectionSuggestions" data-cat-idx="${i}" data-cat-field="section" value="${esc(c.section || '')}" placeholder="Ej. Humor, Fiesta, Final..." class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-amber-100" />
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
+                            <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                                ${animOpts}
+                            </select>
+                        </div>
+                    </div>
                 </div>
-            `).join('');
+                `;
+            }).join('');
+        }
+
+        function handleCatIconUpload(file, idx) {
+            if (!file || !editorDraft || !editorDraft.categories[idx]) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const size = 160;
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const side = Math.min(img.width, img.height);
+                    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+                    editorDraft.categories[idx].iconImage = canvas.toDataURL('image/jpeg', 0.78);
+                    renderEdCats();
+                    showToast("Imagen añadida a la pregunta");
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function askDeleteCategory(idx) {
+            if (!editorDraft || !editorDraft.categories[idx]) return;
+            if (editorDraft.categories.length <= 1) {
+                showToast("Debe haber al menos una pregunta en la gala");
+                return;
+            }
+            pendingDeleteCatIdx = idx;
+            const cat = editorDraft.categories[idx];
+            const txt = document.getElementById('confirmDeleteText');
+            if (txt) {
+                txt.innerHTML = `Vas a eliminar <strong class="text-amber-200">${esc(cat.title || 'Sin título')}</strong> (${esc(getCatSection(cat))}).`;
+            }
+            openModal('confirmDeleteModal');
+        }
+
+        function confirmDeleteCategory() {
+            if (pendingDeleteCatIdx !== null && editorDraft && editorDraft.categories.length > 1) {
+                editorDraft.categories.splice(pendingDeleteCatIdx, 1);
+                renderEdCats();
+                showToast("Pregunta eliminada (pulsa Guardar cambios)");
+            }
+            pendingDeleteCatIdx = null;
+            closeModal('confirmDeleteModal');
         }
         async function saveEditor() {
             if (!requireAdmin('editor')) return;
@@ -1882,10 +2092,11 @@
                 else if (a === 'share-wa') shareOnWhatsApp();
                 else if (a === 'reset-vote-flow') { voteState = { voterName: '', step: 0, answers: {}, livePick: '' }; renderApp(); }
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
-                else if (a === 'del-cat') {
+                else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
+                else if (a === 'clear-cat-img') {
                     const i = Number(btn.dataset.idx);
-                    if (editorDraft && editorDraft.categories.length > 1) {
-                        editorDraft.categories.splice(i, 1);
+                    if (editorDraft && editorDraft.categories[i]) {
+                        editorDraft.categories[i].iconImage = '';
                         renderEdCats();
                     }
                 }
@@ -1902,10 +2113,23 @@
 
             document.addEventListener('change', (e) => {
                 const t = e.target;
+                if (t && t.dataset && t.dataset.catImgIdx !== undefined) {
+                    const idx = Number(t.dataset.catImgIdx);
+                    const file = t.files && t.files[0];
+                    if (file) handleCatIconUpload(file, idx);
+                    t.value = '';
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
                     const i = Number(t.dataset.catIdx);
                     const f = t.dataset.catField;
-                    if (editorDraft.categories[i]) editorDraft.categories[i][f] = t.value;
+                    if (editorDraft.categories[i]) {
+                        editorDraft.categories[i][f] = t.value;
+                        if (f === 'icon') {
+                            editorDraft.categories[i].iconImage = '';
+                            renderEdCats();
+                        }
+                    }
                 }
             });
 
@@ -1931,9 +2155,20 @@
             document.getElementById('btnRemovePhoto')?.addEventListener('click', removeCurrentPhoto);
             document.getElementById('btnAddCat')?.addEventListener('click', () => {
                 if (!editorDraft) return;
-                editorDraft.categories.push({ id: 'cat_' + Date.now(), title: 'Nueva Categoría', subtitle: 'Descripción del premio', icon: '⭐', mode: 'previa' });
+                const nextNum = editorDraft.categories.length + 1;
+                editorDraft.categories.push({
+                    id: 'cat_' + Date.now(),
+                    title: 'Nueva Categoría',
+                    subtitle: 'Descripción del premio',
+                    icon: '⭐',
+                    iconImage: '',
+                    section: `Sección ${nextNum}`,
+                    animation: 'fade-up',
+                    mode: 'previa'
+                });
                 renderEdCats();
             });
+            document.getElementById('btnConfirmDeleteCat')?.addEventListener('click', confirmDeleteCategory);
             document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
             document.getElementById('btnResetVotes')?.addEventListener('click', resetVotesOnly);
             document.getElementById('adminLoginForm')?.addEventListener('submit', adminLoginSubmit);
@@ -1943,6 +2178,7 @@
                 if (!document.getElementById('editorModal').classList.contains('hidden') ||
                     !document.getElementById('boothModal').classList.contains('hidden') ||
                     !document.getElementById('qrModal').classList.contains('hidden') ||
+                    !document.getElementById('confirmDeleteModal').classList.contains('hidden') ||
                     !document.getElementById('adminLoginModal').classList.contains('hidden')) return;
                 if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); tvNext(); }
                 else if (e.key === 'ArrowLeft') { e.preventDefault(); tvPrev(); }
