@@ -3078,10 +3078,10 @@
                 stopKahootReadPhase();
                 let readLeft = 5;
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-[92vw] xl:max-w-6xl space-y-8 anim-zoom-in px-4">
-                        <div class="flex justify-center animate-float">${catIconHTML(cat, 104)}</div>
-                        <h2 class="font-gala text-4xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(cat.title)}</h2>
-                        ${cat.subtitle ? `<p class="text-lg sm:text-2xl text-slate-300 max-w-4xl mx-auto">${esc(cat.subtitle)}</p>` : ''}
+                    <div class="text-center w-full max-w-[92vw] xl:max-w-6xl space-y-6 anim-zoom-in px-4">
+                        <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
+                        <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words">${esc(cat.title)}</h2>
+                        ${cat.subtitle ? `<p class="text-base sm:text-xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
                         <div class="max-w-md mx-auto space-y-2 pt-2">
                             <div id="kahootReadCount" class="font-gala text-5xl font-black text-amber-300">${readLeft}</div>
                             <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
@@ -3110,25 +3110,25 @@
             const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : getKahootTime(cat);
             const answeredCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
             stage.innerHTML = `
-                <div class="w-full h-full max-w-[95vw] xl:max-w-7xl flex flex-col justify-between py-3 gap-4 animate-in px-2">
-                    <div class="flex items-center justify-between gap-4 flex-wrap">
+                <div class="w-full h-full max-w-[95vw] xl:max-w-7xl flex flex-col justify-between py-2 min-h-0 gap-3 animate-in px-2">
+                    <div class="shrink-0 glass rounded-2xl px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0 flex-1">
-                            <div class="shrink-0">${catIconHTML(cat, 52)}</div>
-                            <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient leading-tight">${esc(cat.title)}</h2>
+                            <div class="shrink-0">${catIconHTML(cat, 44)}</div>
+                            <h2 class="font-gala text-lg sm:text-2xl lg:text-3xl font-bold text-gold-gradient leading-snug break-words">${esc(cat.title)}</h2>
                         </div>
-                        <div class="flex items-center gap-3 shrink-0">
-                            <span class="px-4 py-2 rounded-2xl glass text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
-                            <span class="w-16 h-16 rounded-2xl glass-gold flex items-center justify-center font-gala text-3xl font-black text-amber-200 live-timer-value">${remSec}s</span>
-                            <button type="button" data-action="close-live" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
+                        <div class="flex items-center justify-end gap-2.5 shrink-0">
+                            <span class="px-3.5 py-2 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
+                            <span class="w-14 h-14 rounded-2xl glass-gold flex items-center justify-center font-gala text-2xl sm:text-3xl font-black text-amber-200 live-timer-value">${remSec}s</span>
+                            <button type="button" data-action="close-live" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
                         </div>
                     </div>
-                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch py-2">
+                    <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-stretch py-1">
                         ${opts.map((optText, oIdx) => {
                             const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
                             return `
-                                <div class="${kc.bg} ${kc.border} border-2 rounded-3xl p-6 sm:p-8 flex items-center gap-4 shadow-2xl">
-                                    <span class="text-4xl sm:text-5xl font-black shrink-0">${kc.shape}</span>
-                                    <span class="font-extrabold text-xl sm:text-3xl leading-snug">${esc(optText)}</span>
+                                <div class="${kc.bg} ${kc.border} border-2 rounded-3xl p-5 sm:p-7 flex items-center gap-4 shadow-2xl overflow-hidden">
+                                    <span class="text-3xl sm:text-5xl font-black shrink-0">${kc.shape}</span>
+                                    <span class="font-extrabold text-lg sm:text-2xl lg:text-3xl leading-snug break-words min-w-0">${esc(optText)}</span>
                                 </div>
                             `;
                         }).join('')}
@@ -3192,7 +3192,7 @@
         function renderJustificationsView(catIdx) {
             const cat = galaConfig.categories[catIdx];
             if (!cat) return '';
-            const items = allVotes
+            const rawItems = allVotes
                 .filter(v => v.answers && v.answers[cat.id] && v.justifications && v.justifications[cat.id] && String(v.justifications[cat.id].text || '').trim())
                 .map(v => ({
                     voterName: v.voterName,
@@ -3200,6 +3200,18 @@
                     text: String(v.justifications[cat.id].text).trim(),
                     anonymous: Boolean(v.justifications[cat.id].anonymous)
                 }));
+
+            // Si son impares, mover la justificación más larga al final a ancho completo
+            let items = [...rawItems];
+            const isOdd = items.length % 2 === 1;
+            if (isOdd && items.length > 1) {
+                let longestIdx = 0;
+                for (let i = 1; i < items.length; i++) {
+                    if (items[i].text.length > items[longestIdx].text.length) longestIdx = i;
+                }
+                const [longest] = items.splice(longestIdx, 1);
+                items.push(longest);
+            }
 
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
@@ -3209,9 +3221,11 @@
                     </div>
                     <div class="flex-1 min-h-0 overflow-y-auto pr-1">
                         ${items.length > 0 ? `
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                ${items.map(it => `
-                                    <div class="glass rounded-3xl p-5 space-y-3 border border-white/15 flex flex-col justify-between">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                                ${items.map((it, idx) => {
+                                    const fullWidth = isOdd && idx === items.length - 1;
+                                    return `
+                                    <div class="glass rounded-3xl p-5 space-y-3 border border-white/15 flex flex-col justify-between h-full min-w-0 ${fullWidth ? 'md:col-span-2' : ''}">
                                         <div class="flex items-center justify-between gap-2 flex-wrap">
                                             <div class="flex items-center gap-2.5 min-w-0">
                                                 ${it.anonymous
@@ -3225,9 +3239,10 @@
                                                 Votó a: ${avatarHTML(it.votedFor, 20, '#F5C542')} ${esc(it.votedFor)}
                                             </span>
                                         </div>
-                                        <p class="text-base sm:text-lg text-slate-100 leading-relaxed italic">“${esc(it.text)}”</p>
+                                        <p class="text-base sm:text-lg text-slate-100 leading-relaxed italic break-words whitespace-pre-wrap flex-1">“${esc(it.text)}”</p>
                                     </div>
-                                `).join('')}
+                                `;
+                                }).join('')}
                             </div>
                         ` : `
                             <div class="glass rounded-3xl p-10 text-center text-slate-400 text-base">
