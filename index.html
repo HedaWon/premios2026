@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.55';
-        const APP_UPDATED_AT = '23/12/2026 16:42';
+        const APP_VERSION = 'v1.56';
+        const APP_UPDATED_AT = '23/12/2026 16:45';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -834,7 +834,7 @@
         let audioRecTimer = null;
         let audioRecSec = 0;
         let audioRecCatId = null;
-        let voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+        let voteState = { voterName: '', step: 0, sectionBreak: null, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
 
         // Estado Editor & Fotomatón
         let editorDraft = null;
@@ -2001,7 +2001,7 @@
             if (mode === 'tv' && !requireAdmin('tv')) return;
             if (mode !== 'tv') stopBgMusic();
             if (mode !== currentMode && (mode === 'previa' || mode === 'vivo' || mode === 'votar')) {
-                voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+                voteState = { voterName: '', step: 0, sectionBreak: null, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
             }
             currentMode = mode;
             try {
@@ -2183,7 +2183,7 @@
             if (name) {
                 await saveVoterDoc(name, {}, { liveClaimSessionId: null, liveClaimedAt: null, liveLastSeen: null });
             }
-            voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+            voteState = { voterName: '', step: 0, sectionBreak: null, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
             renderApp();
             showToast(`🔓 ${name || 'Participante'} liberado`);
         }
@@ -2380,6 +2380,25 @@
                         </button>
                     </div>
                 `;
+            } else if (voteState.sectionBreak) {
+                bodyHTML = `
+                    <div class="text-center space-y-6 py-8 animate-in">
+                        <div class="w-20 h-20 rounded-full glass-gold mx-auto flex items-center justify-center text-4xl animate-float">✨</div>
+                        <span class="inline-block px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold uppercase tracking-widest">
+                            Sección completada
+                        </span>
+                        <h2 class="font-gala text-3xl sm:text-4xl font-bold text-gold-gradient">${esc(voteState.sectionBreak.finished)}</h2>
+                        <p class="text-slate-200 text-sm sm:text-base">
+                            ¡Sección terminada! Siguiente sección: <strong class="text-amber-200">${esc(voteState.sectionBreak.next)}</strong>
+                        </p>
+                        <div class="flex gap-3 pt-2">
+                            <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                            <button type="button" data-action="vote-continue-section" class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-base sm:text-lg shadow-xl cursor-pointer">
+                                Pasar a ${esc(voteState.sectionBreak.next)} →
+                            </button>
+                        </div>
+                    </div>
+                `;
             } else if (voteState.step >= 1 && voteState.step <= previaCats.length) {
                 const cat = previaCats[voteState.step - 1];
                 const isLast = voteState.step === previaCats.length;
@@ -2396,7 +2415,7 @@
                                         Previa ${voteState.step} de ${previaCats.length}
                                     </span>
                                     <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
-                                        ${isPhoto ? '📸 Subir Foto' : '🎙️ Subir Audio'}
+                                        ${esc(getCatSection(cat))}
                                     </span>
                                 </div>
                                 <div class="flex justify-center mb-2">${catIconHTML(cat, 64)}</div>
@@ -2444,8 +2463,8 @@
                                     <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
                                         Previa ${voteState.step} de ${previaCats.length}
                                     </span>
-                                    <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold uppercase tracking-wider">
-                                        📝 Texto libre
+                                    <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
+                                        ${esc(getCatSection(cat))}
                                     </span>
                                 </div>
                                 <div class="flex justify-center mb-2">${catIconHTML(cat, 64)}</div>
@@ -3455,7 +3474,7 @@
                 <div class="w-full h-full max-w-[94vw] xl:max-w-6xl flex flex-col items-center justify-between py-3 min-h-0 gap-4 animate-in px-2">
                     <div class="text-center shrink-0">
                         <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-widest mb-1">
-                            ${isPhoto ? '📸 Presentación de Fotos' : '🎙️ Presentación de Audios'} ${items.length > 0 ? `· ${idx + 1} / ${items.length}` : ''}
+                            ${esc(getCatSection(cat))}${items.length > 0 ? ` · ${idx + 1} / ${items.length}` : ''}
                         </span>
                         <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
@@ -5688,8 +5707,32 @@
                         renderEdCats();
                     }
                 }
-                else if (a === 'vote-prev') { if (voteState.step > 0) { voteState.step--; renderApp(); } }
-                else if (a === 'vote-next') { voteState.step++; renderApp(); }
+                else if (a === 'vote-prev') {
+                    if (voteState.sectionBreak) {
+                        voteState.sectionBreak = null;
+                        renderApp();
+                    } else if (voteState.step > 0) {
+                        voteState.step--;
+                        renderApp();
+                    }
+                }
+                else if (a === 'vote-next') {
+                    const pCats = getPreviaCategories();
+                    const curCat = pCats[voteState.step - 1];
+                    const nextCat = pCats[voteState.step];
+                    if (curCat && nextCat && getCatSection(curCat) !== getCatSection(nextCat)) {
+                        voteState.sectionBreak = { finished: getCatSection(curCat), next: getCatSection(nextCat) };
+                        renderApp();
+                    } else {
+                        voteState.step++;
+                        renderApp();
+                    }
+                }
+                else if (a === 'vote-continue-section') {
+                    voteState.sectionBreak = null;
+                    voteState.step++;
+                    renderApp();
+                }
                 else if (a === 'submit-previa-votes') submitPreviaVotes();
                 else if (a === 'share-wa') { shareMode = currentMode === 'previa' ? 'previa' : 'vivo'; shareOnWhatsApp(); }
                 else if (a === 'open-anim-preview') openAnimPreview();
