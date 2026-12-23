@@ -663,8 +663,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.43';
-        const APP_UPDATED_AT = '23/12/2026 15:41';
+        const APP_VERSION = 'v1.44';
+        const APP_UPDATED_AT = '23/12/2026 16:02';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -852,11 +852,15 @@
             } catch (_) {}
         }
 
+        function stableEntries(obj) {
+            if (!obj || typeof obj !== 'object') return [];
+            return Object.keys(obj).sort().map(k => [k, obj[k]]);
+        }
         function computeVotesSig(list) {
             return JSON.stringify((list || []).map(v => [
                 v.voterName || '',
-                v.answers || {},
-                v.kahootAnswers || {},
+                stableEntries(v.answers),
+                stableEntries(v.kahootAnswers).map(([k, val]) => [k, val ? val.optionIdx : null]),
                 Boolean(v.previaCompleted)
             ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
         }
@@ -1453,6 +1457,9 @@
         }
         function getActiveTVTrack() {
             const sl = slides[currentSlide];
+            if (sl && sl.type === 'media-showcase' && isAudioCat(galaConfig.categories[sl.catIdx])) {
+                return 'none';
+            }
             let secId = null;
             if (sl && (sl.type === 'section-intro' || sl.type === 'section-winner')) {
                 secId = sl.sectionId;
@@ -3262,7 +3269,7 @@
                                 ? `<div class="flex-1 min-h-0 flex items-center justify-center w-full"><img src="${cur.dataUrl}" alt="${esc(cur.voterName)}" class="max-h-[54vh] max-w-full rounded-3xl border-2 border-amber-400/40 shadow-2xl object-contain" /></div>`
                                 : `<div class="glass-gold rounded-3xl p-8 w-full max-w-xl flex flex-col items-center gap-4">
                                      <div class="text-6xl animate-float">🎙️</div>
-                                     <audio controls autoplay src="${cur.dataUrl}" class="w-full"></audio>
+                                     <audio id="tvMediaAudio" controls autoplay onplay="stopBgMusic()" src="${cur.dataUrl}" class="w-full"></audio>
                                    </div>`
                             }
                             ${cur.caption ? `<p class="glass px-6 py-3 rounded-2xl text-base sm:text-xl text-amber-100 italic max-w-3xl text-center break-words">“${esc(cur.caption)}”</p>` : ''}
