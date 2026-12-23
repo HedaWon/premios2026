@@ -1676,6 +1676,24 @@
                 maxWins: Math.max(0, maxW)
             };
         }
+        function computeKahootStandings() {
+            const kahootCats = galaConfig.categories.filter(isKahootCat);
+            const pts = {}, correct = {};
+            galaConfig.friends.forEach(f => { pts[f] = 0; correct[f] = 0; });
+            kahootCats.forEach(cat => {
+                const res = computeKahootResults(cat);
+                res.scores.forEach(s => {
+                    if (pts[s.name] !== undefined) {
+                        pts[s.name] += s.points;
+                        if (s.isCorrect) correct[s.name] += 1;
+                    }
+                });
+            });
+            return galaConfig.friends
+                .map(name => ({ name, points: pts[name] || 0, correct: correct[name] || 0 }))
+                .sort((a, b) => b.points - a.points || b.correct - a.correct || a.name.localeCompare(b.name));
+        }
+
         function computeStandings(upToIdx) {
             const wins = {}, totalVotes = {}, sectionWins = {};
             galaConfig.friends.forEach(f => { wins[f] = 0; totalVotes[f] = 0; sectionWins[f] = 0; });
@@ -2557,6 +2575,9 @@
                 if (s.type === 'section-intro' || s.type === 'section-winner') s.totalSections = sectionOrder.length;
             });
             slides.push({ type: 'finale' });
+            if (galaConfig.categories.some(isKahootCat)) {
+                slides.push({ type: 'finale-kahoot-podium' });
+            }
             slides.push({ type: 'finale-standings' });
             if (currentSlide >= slides.length) currentSlide = 0;
         }
@@ -2816,6 +2837,11 @@
                 fireConfetti('burst');
             } else if (slide.type === 'finale') {
                 stage.innerHTML = renderFinalePodium();
+                playSound('podium');
+                fireConfetti('finale');
+                setTimeout(() => { playSound('podium'); fireConfetti('burst'); }, 1250);
+            } else if (slide.type === 'finale-kahoot-podium') {
+                stage.innerHTML = renderFinaleKahootPodium();
                 playSound('podium');
                 fireConfetti('finale');
                 setTimeout(() => { playSound('podium'); fireConfetti('burst'); }, 1250);
@@ -3416,8 +3442,79 @@
             `;
         }
 
+        function renderFinaleKahootPodium() {
+            const kst = computeKahootStandings();
+            const p1 = kst[0], p2 = kst[1], p3 = kst[2];
+            const kahootCats = galaConfig.categories.filter(isKahootCat);
+            const streaks = [10, 24, 40, 60, 76, 90];
+            return `
+                <div class="stage-props">
+                    <div class="gold-aura"></div>
+                    <div class="spotlight-beam left"></div>
+                    <div class="spotlight-beam right"></div>
+                    ${streaks.map((left, idx) => `<div class="star-streak" style="left:${left}%;animation-delay:${(idx * 0.32).toFixed(2)}s;animation-duration:${(1.7 + (idx % 2) * 0.4).toFixed(2)}s"></div>`).join('')}
+                </div>
+                <div class="relative z-10 w-full max-w-[95vw] xl:max-w-[1400px] max-h-full overflow-y-auto py-3 flex flex-col items-center gap-6 px-2">
+                    <div class="text-center animate-in">
+                        <span class="inline-block px-4 py-1 rounded-full bg-violet-500/25 border border-violet-400/50 text-violet-200 text-xs font-extrabold uppercase tracking-[0.28em]">⚡ Podio Kahoot ⚡</span>
+                    </div>
+
+                    <div class="flex items-end justify-center gap-3 sm:gap-8 w-full pt-8">
+                        ${p2 ? `
+                        <div class="podium-step-2 flex-1 max-w-[230px] text-center">
+                            <div class="mb-2 flex justify-center relative">
+                                <span class="absolute -top-6 text-2xl">🥈</span>
+                                ${avatarHTML(p2.name, 90, '#e2e8f0')}
+                            </div>
+                            <div class="font-gala text-lg sm:text-2xl font-bold truncate">${esc(p2.name)}</div>
+                            <div class="text-xs text-violet-200 font-semibold mb-2.5">⚡ ${p2.points} pts · ${p2.correct} ${p2.correct === 1 ? 'acierto' : 'aciertos'}</div>
+                            <div class="podium-block h-28 rounded-t-3xl bg-gradient-to-t from-slate-700 via-slate-400 to-slate-200 border-t-4 border-white/70 text-slate-950 font-gala text-5xl font-black flex items-center justify-center shadow-2xl shadow-slate-400/20">2</div>
+                        </div>` : ''}
+                        ${p1 ? `
+                        <div class="podium-step-1 flex-1 max-w-[270px] text-center">
+                            <div class="relative mb-3 flex justify-center">
+                                <span class="podium-crown absolute -top-11 text-5xl drop-shadow-lg">👑</span>
+                                <div class="winner-halo rounded-full">${avatarHTML(p1.name, 128, '#A584F2')}</div>
+                            </div>
+                            <div class="inline-block px-3 py-0.5 rounded-full bg-violet-500/30 border border-violet-300/50 text-[10px] font-extrabold uppercase tracking-widest text-violet-100 mb-1">Campeón/a Kahoot</div>
+                            <div class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient truncate">${esc(p1.name)}</div>
+                            <div class="text-sm text-amber-200 font-extrabold mb-2.5">⚡ ${p1.points} pts · ${p1.correct} ${p1.correct === 1 ? 'acierto' : 'aciertos'}</div>
+                            <div class="podium-block h-44 rounded-t-3xl bg-gradient-to-t from-violet-900 via-violet-500 to-fuchsia-300 border-t-4 border-violet-100 text-slate-950 font-gala text-6xl font-black flex items-center justify-center shadow-2xl shadow-violet-500/40 animate-glow">1</div>
+                        </div>` : ''}
+                        ${p3 ? `
+                        <div class="podium-step-3 flex-1 max-w-[230px] text-center">
+                            <div class="mb-2 flex justify-center relative">
+                                <span class="absolute -top-6 text-2xl">🥉</span>
+                                ${avatarHTML(p3.name, 82, '#fb923c')}
+                            </div>
+                            <div class="font-gala text-lg sm:text-2xl font-bold truncate">${esc(p3.name)}</div>
+                            <div class="text-xs text-orange-200 font-semibold mb-2.5">⚡ ${p3.points} pts · ${p3.correct} ${p3.correct === 1 ? 'acierto' : 'aciertos'}</div>
+                            <div class="podium-block h-20 rounded-t-3xl bg-gradient-to-t from-orange-950 via-orange-700 to-amber-500 border-t-4 border-amber-300/70 text-white font-gala text-4xl font-black flex items-center justify-center shadow-2xl shadow-orange-500/20">3</div>
+                        </div>` : ''}
+                    </div>
+
+                    <div class="podium-details w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        ${kahootCats.map(cat => {
+                            const w = getCategoryWinner(cat);
+                            return `
+                                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+                                    <span class="text-xs text-slate-300 truncate inline-flex items-center gap-1.5">⚡ <span class="truncate">${esc(cat.title)}</span></span>
+                                    <strong class="text-xs text-violet-200 shrink-0">${w.votes > 0 ? `${esc(w.isTie ? w.all.join('&') : w.name)} (${w.votes})` : '—'}</strong>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
         function renderFinaleStandings() {
             const st = computeStandings(galaConfig.categories.length - 1);
+            const hasKahoot = galaConfig.categories.some(isKahootCat);
+            const kMap = {};
+            if (hasKahoot) {
+                computeKahootStandings().forEach(k => { kMap[k.name] = k.points; });
+            }
             const maxW = Math.max(...st.map(s => s.wins), 1);
             const wonByPerson = {};
             galaConfig.friends.forEach(f => wonByPerson[f] = []);
@@ -3453,8 +3550,11 @@
                                         <div class="flex-1 h-5 bg-white/10 rounded-full overflow-hidden">
                                             <div class="rank-bar h-full rounded-full bg-gradient-to-r ${grad}" style="width:0%" data-w="${wPct}%"></div>
                                         </div>
-                                        <div class="w-28 sm:w-32 text-right shrink-0">
-                                            <strong class="text-amber-200 text-base sm:text-lg">${p.wins} 🏆</strong>
+                                        <div class="w-36 sm:w-44 text-right shrink-0">
+                                            <div class="flex items-center justify-end gap-2 flex-wrap">
+                                                <strong class="text-amber-200 text-base sm:text-lg">${p.wins} 🏆</strong>
+                                                ${hasKahoot ? `<span class="px-2 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-extrabold">⚡ ${kMap[p.name] || 0} pts</span>` : ''}
+                                            </div>
                                             <div class="text-[11px] text-slate-400">${p.wins === 1 ? 'victoria' : 'victorias'}${p.sectionWins > 0 ? ` · ${p.sectionWins} sec.` : ''}</div>
                                         </div>
                                     </div>
