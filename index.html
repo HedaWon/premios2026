@@ -348,14 +348,19 @@
         }
 
         .pie-slice {
-            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
             transform-origin: 500px 260px;
+        }
+        .pie-slice.winner-hidden {
+            opacity: 0;
+            transform: scale(0.82);
         }
         .callout-group {
             opacity: 0;
             transition: opacity 0.55s ease;
         }
         .callout-group.visible { opacity: 1; }
+        .callout-group.winner-hidden { opacity: 0 !important; }
 
         .rank-bar { transition: width 1s cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -764,6 +769,10 @@
         let seenReactionIds = new Set();
         let reactionsInitialized = false;
         let lastReactionSentAt = 0;
+        let lastAnswersSig = '';
+        let bgMusicTimer = null;
+        let bgMusicGain = null;
+        let bgMusicStep = 0;
 
         // Estado Votación móvil
         const voterSessionId = (() => {
@@ -778,8 +787,8 @@
                 return 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2);
             }
         })();
-        const LIVE_HEARTBEAT_MS = 15000;
-        const LIVE_CLAIM_TTL_MS = 45000;
+        const LIVE_HEARTBEAT_MS = 60000;
+        const LIVE_CLAIM_TTL_MS = 180000;
         let liveHeartbeatInterval = null;
         let voteState = { voterName: '', step: 0, answers: {}, livePick: '', conflictName: '', claiming: false };
 
@@ -1110,15 +1119,89 @@
                         osc.connect(gain); gain.connect(ctx.destination);
                         osc.start(t); osc.stop(t + 0.58);
                     });
+                } else if (type === 'podium') {
+                    const seq = [
+                        { f: 392.00, d: 0.00, l: 0.35 },
+                        { f: 523.25, d: 0.16, l: 0.35 },
+                        { f: 659.25, d: 0.32, l: 0.35 },
+                        { f: 783.99, d: 0.48, l: 0.45 },
+                        { f: 659.25, d: 0.72, l: 0.25 },
+                        { f: 1046.50, d: 0.90, l: 1.40 },
+                        { f: 783.99, d: 0.90, l: 1.40 },
+                        { f: 523.25, d: 0.90, l: 1.40 }
+                    ];
+                    seq.forEach(n => {
+                        const t = now + n.d;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sawtooth';
+                        const filt = ctx.createBiquadFilter();
+                        filt.type = 'lowpass';
+                        filt.frequency.value = 1800;
+                        osc.frequency.setValueAtTime(n.f, t);
+                        gain.gain.setValueAtTime(0.001, t);
+                        gain.gain.linearRampToValueAtTime(0.11, t + 0.04);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + n.l);
+                        osc.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+                        osc.start(t); osc.stop(t + n.l + 0.05);
+                    });
                 }
             } catch (_) {}
+        }
+        function startBgMusic() {
+            if (!soundEnabled || currentMode !== 'tv') return;
+            if (bgMusicTimer) return;
+            const ctx = getAudioCtx();
+            if (!ctx) return;
+            const chords = [
+                [261.63, 329.63, 392.00, 493.88], // Cmaj7
+                [220.00, 261.63, 329.63, 392.00], // Am7
+                [174.61, 220.00, 261.63, 329.63], // Fmaj7
+                [196.00, 246.94, 293.66, 392.00]  // G6
+            ];
+            const playPad = () => {
+                if (!soundEnabled || currentMode !== 'tv') { stopBgMusic(); return; }
+                const c = getAudioCtx();
+                if (!c || c.state !== 'running') return;
+                const chord = chords[bgMusicStep % chords.length];
+                bgMusicStep++;
+                const now = c.currentTime;
+                chord.forEach(freq => {
+                    const osc = c.createOscillator();
+                    const filt = c.createBiquadFilter();
+                    const gain = c.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    filt.type = 'lowpass';
+                    filt.frequency.value = 700;
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(0.018, now + 1.2);
+                    gain.gain.linearRampToValueAtTime(0.014, now + 3.2);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.4);
+                    osc.connect(filt); filt.connect(gain); gain.connect(c.destination);
+                    osc.start(now); osc.stop(now + 4.5);
+                });
+            };
+            playPad();
+            bgMusicTimer = setInterval(playPad, 4000);
+        }
+        function stopBgMusic() {
+            if (bgMusicTimer) {
+                clearInterval(bgMusicTimer);
+                bgMusicTimer = null;
+            }
         }
         function toggleSound() {
             soundEnabled = !soundEnabled;
             try { localStorage.setItem('galaSound_' + appId, soundEnabled ? '1' : '0'); } catch (_) {}
             const btn = document.getElementById('btnToggleSound');
             if (btn) btn.textContent = soundEnabled ? '🔊' : '🔇';
-            if (soundEnabled) playSound('tick');
+            if (soundEnabled) {
+                playSound('tick');
+                if (currentMode === 'tv') startBgMusic();
+            } else {
+                stopBgMusic();
+            }
             showToast(soundEnabled ? '🔊 Sonidos activados' : '🔇 Sonidos silenciados');
         }
         function spawnFloatingReaction(emoji, voterName = '') {
@@ -1429,8 +1512,9 @@
            ========================================================= */
         function switchMode(mode) {
             if (mode === 'tv' && !requireAdmin('tv')) return;
+            if (mode !== 'tv') stopBgMusic();
             if (mode !== currentMode && (mode === 'previa' || mode === 'vivo' || mode === 'votar')) {
-                voteState = { voterName: '', step: 0, answers: {}, livePick: '' };
+                voteState = { voterName: '', step: 0, answers: {}, livePick: '', conflictName: '', claiming: false };
             }
             currentMode = mode;
             try {
@@ -1482,6 +1566,7 @@
             else {
                 root.innerHTML = renderTVShell();
                 renderTVStage();
+                startBgMusic();
             }
         }
 
@@ -2139,7 +2224,7 @@
                                     <span class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
                                         ${votedCount} de ${galaConfig.friends.length} han votado
                                     </span>
-                                    <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1.5">
+                                    <span id="liveConnectedBadge" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1.5">
                                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                                         ${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}
                                     </span>
@@ -2182,12 +2267,9 @@
                 triggerAnimEffects(cat.animation);
             } else if (slide.type === 'cat-chart') {
                 const cat = galaConfig.categories[slide.catIdx];
-                if (cat && cat.suspense && !revealedChartIds.has(cat.id)) {
-                    stage.innerHTML = renderSuspenseView(cat);
-                } else {
-                    stage.innerHTML = renderComplexPieSVG(slide.catIdx);
-                    animatePieSVG();
-                }
+                const hideWinner = Boolean(cat && cat.suspense && !revealedChartIds.has(cat.id));
+                stage.innerHTML = renderComplexPieSVG(slide.catIdx, hideWinner);
+                animatePieSVG(hideWinner);
             } else if (slide.type === 'leaderboard') {
                 stage.innerHTML = renderLeaderboardView(slide.catIdx);
                 requestAnimationFrame(() => {
@@ -2199,9 +2281,9 @@
                 fireConfetti('burst');
             } else if (slide.type === 'finale') {
                 stage.innerHTML = renderFinalePodium();
-                playSound('fanfare');
+                playSound('podium');
                 fireConfetti('finale');
-                setTimeout(() => { playSound('fanfare'); fireConfetti('burst'); }, 1250);
+                setTimeout(() => { playSound('podium'); fireConfetti('burst'); }, 1250);
             }
         }
 
@@ -2218,7 +2300,7 @@
             return `M ${p1.x} ${p1.y} A ${rO} ${rO} 0 ${large} 1 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rI} ${rI} 0 ${large} 0 ${p4.x} ${p4.y} Z`;
         }
 
-        function renderComplexPieSVG(idx) {
+        function renderComplexPieSVG(idx, hideWinner = false) {
             const cat = galaConfig.categories[idx];
             const winner = getCategoryWinner(cat);
             const cx = 500, cy = 260, rO = 168, rI = 66;
@@ -2278,7 +2360,8 @@
                 const d = buildDonutPath(cx, cy, rO, rI, s.start, s.end);
                 const rad = (s.mid - 90) * Math.PI / 180;
                 const dx = Math.cos(rad) * 16, dy = Math.sin(rad) * 16;
-                return `<g class="pie-slice" data-winner="${s.isWinner}" data-dx="${dx.toFixed(1)}" data-dy="${dy.toFixed(1)}">
+                const hiddenCls = hideWinner && s.isWinner ? ' winner-hidden' : '';
+                return `<g class="pie-slice${hiddenCls}" data-winner="${s.isWinner}" data-dx="${dx.toFixed(1)}" data-dy="${dy.toFixed(1)}">
                     <path d="${d}" fill="url(#g_${s.idx})" stroke="${s.isWinner ? '#fff4c2' : '#060812'}" stroke-width="${s.isWinner ? 3.5 : 2.5}" filter="${s.isWinner ? 'url(#wGlow)' : 'none'}"/>
                 </g>`;
             }).join('');
@@ -2290,8 +2373,9 @@
                 const tx = isRight ? cardX + 56 : cardX - 56;
                 const anchor = isRight ? 'start' : 'end';
                 const photo = galaConfig.photos && galaConfig.photos[it.name];
+                const hiddenCls = hideWinner && it.isWinner ? ' winner-hidden' : '';
                 return `
-                    <g class="callout-group">
+                    <g class="callout-group${hiddenCls}" data-winner="${it.isWinner}">
                         <path d="M ${it.outerPt.x.toFixed(1)} ${it.outerPt.y.toFixed(1)} L ${it.elbowX.toFixed(1)} ${it.labelY.toFixed(1)} L ${lineEndX} ${it.labelY.toFixed(1)}" fill="none" stroke="${it.isWinner ? '#F5C542' : it.col.main}" stroke-width="${it.isWinner ? 2.6 : 1.8}"/>
                         <circle cx="${it.outerPt.x.toFixed(1)}" cy="${it.outerPt.y.toFixed(1)}" r="4.5" fill="${it.isWinner ? '#fff4c2' : it.col.main}"/>
                         <g transform="translate(${avX}, ${it.labelY.toFixed(1)})">
@@ -2352,54 +2436,31 @@
             `;
         }
 
-        function renderSuspenseView(cat) {
-            return `
-                <div class="stage-props">
-                    <div class="spotlight-beam left"></div>
-                    <div class="spotlight-beam right"></div>
-                </div>
-                <div id="suspenseContainer" class="relative z-10 text-center w-full max-w-4xl space-y-6 animate-in px-4">
-                    <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-extrabold uppercase tracking-[0.28em]">
-                        🥁 Momento de suspense
-                    </span>
-                    <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
-                    <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
-                    <p class="text-base sm:text-xl text-slate-300">¿Quién se llevará este premio?</p>
-                    <div id="suspenseActionArea" class="pt-2">
-                        <button type="button" data-action="reveal-suspense" data-cat-id="${esc(cat.id)}" class="px-9 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg sm:text-xl shadow-2xl animate-glow cursor-pointer">
-                            🥁 Revelar ganador (3-2-1)
-                        </button>
-                    </div>
-                </div>
-            `;
-        }
-        function runSuspenseReveal(catId) {
-            const area = document.getElementById('suspenseActionArea');
-            if (!area) return;
-            playSound('drumroll');
-            let count = 3;
-            const showNum = (n) => {
-                area.innerHTML = `<div class="suspense-num font-gala text-8xl sm:text-9xl font-black text-gold-gradient drop-shadow-2xl">${n}</div>`;
-                playSound('countdown');
-            };
-            showNum(count);
-            const timer = setInterval(() => {
-                count--;
-                if (count > 0) {
-                    showNum(count);
-                } else {
-                    clearInterval(timer);
-                    revealedChartIds.add(catId);
-                    renderTVStage();
-                }
-            }, 850);
+        function revealSuspenseWinner(catId) {
+            revealedChartIds.add(catId);
+            document.querySelectorAll('.pie-slice.winner-hidden').forEach(el => {
+                el.classList.remove('winner-hidden');
+                el.style.transform = 'scale(1.1)';
+            });
+            document.querySelectorAll('.callout-group.winner-hidden').forEach(el => {
+                el.classList.remove('winner-hidden');
+                el.classList.add('visible');
+            });
+            const b = document.getElementById('tvWinnerBanner');
+            if (b) {
+                b.classList.remove('opacity-0', 'translate-y-3');
+            }
+            playSound('fanfare');
+            fireConfetti('burst');
         }
 
-        function animatePieSVG() {
-            playSound('drumroll');
+        function animatePieSVG(hideWinner = false) {
+            if (!hideWinner) playSound('drumroll');
             document.querySelectorAll('.callout-group').forEach((g, i) => {
+                if (hideWinner && g.dataset.winner === 'true') return;
                 setTimeout(() => g.classList.add('visible'), 160 + i * 110);
             });
+            if (hideWinner) return;
             setTimeout(() => {
                 document.querySelectorAll('.pie-slice[data-winner="true"]').forEach(el => {
                     el.style.transform = 'scale(1.1)';
@@ -2516,12 +2577,7 @@
                     ${streaks.map((left, idx) => `<div class="star-streak" style="left:${left}%;animation-delay:${(idx * 0.32).toFixed(2)}s;animation-duration:${(1.7 + (idx % 2) * 0.4).toFixed(2)}s"></div>`).join('')}
                 </div>
                 <div class="relative z-10 w-full max-w-[95vw] xl:max-w-[1400px] max-h-full overflow-y-auto py-3 flex flex-col items-center gap-6 px-2">
-                    <div class="text-center animate-in">
-                        <span class="inline-block px-4 py-1 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-extrabold uppercase tracking-[0.3em] mb-2">✨ Gran Final ✨</span>
-                        <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient drop-shadow-lg">Podio Oficial de la Gala</h2>
-                    </div>
-
-                    <div class="flex items-end justify-center gap-3 sm:gap-8 w-full pt-8">
+                    <div class="flex items-end justify-center gap-3 sm:gap-8 w-full pt-10">
                         ${p2 ? `
                         <div class="podium-step-2 flex-1 max-w-[230px] text-center">
                             <div class="mb-2 flex justify-center relative">
@@ -2604,6 +2660,15 @@
             });
         }
         function tvNext() {
+            startBgMusic();
+            const sl = slides[currentSlide];
+            if (sl && sl.type === 'cat-chart') {
+                const cat = galaConfig.categories[sl.catIdx];
+                if (cat && cat.suspense && !revealedChartIds.has(cat.id)) {
+                    revealSuspenseWinner(cat.id);
+                    return;
+                }
+            }
             currentSlide = currentSlide < slides.length - 1 ? currentSlide + 1 : 0;
             renderTVStage();
         }
@@ -3629,14 +3694,26 @@
                     allVotes = list;
                     processIncomingReactions(list);
                     saveLocalCache();
+                    const newSig = JSON.stringify(list.map(v => [v.voterName, v.answers || {}, Boolean(v.previaCompleted)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+                    const answersChanged = newSig !== lastAnswersSig;
+                    lastAnswersSig = newSig;
+
                     if (currentMode === 'tv' && canUseAdminTools()) {
-                        updateLiveBadgeOnly();
-                        const sl = slides[currentSlide];
-                        if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
-                            renderTVStage();
+                        const connEl = document.getElementById('liveConnectedBadge');
+                        if (connEl) {
+                            const connectedCount = list.filter(v => isLiveClaimActive(v)).length;
+                            connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
+                        }
+                        if (answersChanged) {
+                            const sl = slides[currentSlide];
+                            if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                                renderTVStage();
+                            }
                         }
                     } else if (isVoterMode()) {
-                        renderApp();
+                        if (voteState.step === 0 || answersChanged) {
+                            renderApp();
+                        }
                     }
                 }, (err) => console.warn("Snapshot votes:", err))
             );
