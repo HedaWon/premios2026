@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.51';
-        const APP_UPDATED_AT = '23/12/2026 16:24';
+        const APP_VERSION = 'v1.52';
+        const APP_UPDATED_AT = '23/12/2026 16:25';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2549,8 +2549,8 @@
                     <div class="w-full h-2 bg-white/15 rounded-full overflow-hidden mb-4 shrink-0">
                         <div class="h-full bg-gradient-to-r from-violet-400 to-amber-300 transition-all duration-500" style="width:${pct}%"></div>
                     </div>
-                    <header class="flex items-center justify-between gap-2 mb-4 shrink-0">
-                        <span class="font-gala font-bold text-amber-200 text-base sm:text-lg truncate">${esc(galaConfig.title)}</span>
+                    <header class="flex items-start justify-between gap-2 mb-4 shrink-0">
+                        <span class="font-gala font-bold text-amber-200 text-base sm:text-lg leading-tight break-words min-w-0">${esc(galaConfig.title)}</span>
                         <span class="flex items-center gap-2 shrink-0">
                             <span class="text-[11px] px-2.5 py-1 rounded-full font-extrabold uppercase tracking-wider ${currentMode === 'previa' ? 'bg-violet-500/35 text-violet-100 border border-violet-300/50' : 'bg-rose-500/35 text-rose-100 border border-rose-300/50'}">${currentMode === 'previa' ? '📋 Previa' : '🔴 En vivo'}</span>
                             ${canUseAdminTools() ? `<button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-100 font-semibold cursor-pointer">Inicio</button>` : ''}
