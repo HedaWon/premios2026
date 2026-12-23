@@ -663,8 +663,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.46';
-        const APP_UPDATED_AT = '23/12/2026 16:08';
+        const APP_VERSION = 'v1.47';
+        const APP_UPDATED_AT = '23/12/2026 16:11';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2283,17 +2283,17 @@
                                     `;
                                 }).join('')}
                             </div>
-                            ${pick && jMode !== 'none' ? `
-                                <div class="glass rounded-2xl p-4 space-y-3 border border-amber-400/30">
+                            ${jMode !== 'none' ? `
+                                <div id="liveJustBox" class="${pick ? '' : 'hidden '}glass rounded-2xl p-4 space-y-3 border border-amber-400/30">
                                     <div class="flex items-center justify-between gap-2 flex-wrap">
                                         <label for="liveJustText" class="text-xs font-bold uppercase tracking-wider text-amber-200">
                                             💬 Justificación ${jMode === 'required' ? '(obligatoria)' : '(opcional)'}
                                         </label>
-                                        <button type="button" data-action="toggle-live-anon" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${liveJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
+                                        <button type="button" id="btnToggleLiveAnon" data-action="toggle-live-anon" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${liveJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
                                             ${liveJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
                                         </button>
                                     </div>
-                                    <textarea id="liveJustText" rows="3" placeholder="Explica por qué votas a ${esc(pick)}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(liveJ.text || '')}</textarea>
+                                    <textarea id="liveJustText" rows="3" placeholder="Explica por qué votas a ${esc(pick || 'esta persona')}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(liveJ.text || '')}</textarea>
                                 </div>
                             ` : ''}
                             <button type="button" id="btnSubmitLiveVote" data-action="submit-live-vote" ${!canSubmitLive ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
@@ -2340,7 +2340,7 @@
                                 `;
                             }).join('')}
                         </div>
-                        <button type="button" data-action="start-voting" ${!voteState.voterName || voteState.claiming ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                        <button type="button" id="btnStartVoting" data-action="start-voting" ${!voteState.voterName || voteState.claiming ? 'disabled' : ''} class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
                             ${voteState.claiming ? 'Comprobando...' : 'Continuar →'}
                         </button>
                     </div>
@@ -2464,17 +2464,17 @@
                                 `;
                             }).join('')}
                         </div>
-                        ${currentPick && jMode !== 'none' ? `
-                            <div class="glass rounded-2xl p-4 space-y-3 border border-amber-400/30">
+                        ${jMode !== 'none' ? `
+                            <div id="previaJustBox" class="${currentPick ? '' : 'hidden '}glass rounded-2xl p-4 space-y-3 border border-amber-400/30">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <label for="previaJustText" class="text-xs font-bold uppercase tracking-wider text-amber-200">
                                         💬 Justificación ${jMode === 'required' ? '(obligatoria)' : '(opcional)'}
                                     </label>
-                                    <button type="button" data-action="toggle-previa-anon" data-cat="${esc(cat.id)}" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${curJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
+                                    <button type="button" id="btnTogglePreviaAnon" data-action="toggle-previa-anon" data-cat="${esc(cat.id)}" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${curJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
                                         ${curJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
                                     </button>
                                 </div>
-                                <textarea id="previaJustText" data-previa-just-cat="${esc(cat.id)}" rows="3" placeholder="Explica por qué votas a ${esc(currentPick)}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(curJ.text || '')}</textarea>
+                                <textarea id="previaJustText" data-previa-just-cat="${esc(cat.id)}" rows="3" placeholder="Explica por qué votas a ${esc(currentPick || 'esta persona')}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(curJ.text || '')}</textarea>
                             </div>
                         ` : ''}
                         <div class="flex gap-3 pt-2">
@@ -5445,21 +5445,96 @@
                 else if (a === 'open-live') openLiveVoting(btn.dataset.catId, Number(btn.dataset.timer || 0));
                 else if (a === 'set-live-timer') setLiveTimer(Number(btn.dataset.timer || 0));
                 else if (a === 'close-live') closeLiveVoting(true);
-                else if (a === 'select-voter') { voteState.voterName = btn.dataset.name; voteState.conflictName = ''; renderApp(); }
+                else if (a === 'select-voter') {
+                    voteState.voterName = btn.dataset.name;
+                    voteState.conflictName = '';
+                    document.querySelectorAll('[data-action="select-voter"]').forEach(b => {
+                        const on = b.dataset.name === voteState.voterName;
+                        b.classList.toggle('glass-gold', on);
+                        b.classList.toggle('border-amber-400', on);
+                        b.classList.toggle('glass', !on);
+                        const existingCheck = b.querySelector('.voter-check-mark');
+                        if (on && !existingCheck) {
+                            const sp = document.createElement('span');
+                            sp.className = 'voter-check-mark text-amber-300 font-bold pointer-events-none';
+                            sp.textContent = '✓';
+                            b.appendChild(sp);
+                        } else if (!on && existingCheck) {
+                            existingCheck.remove();
+                        }
+                    });
+                    const startBtn = document.getElementById('btnStartVoting');
+                    if (startBtn) startBtn.disabled = !voteState.voterName || voteState.claiming;
+                }
                 else if (a === 'start-voting') startVotingFlow();
-                else if (a === 'pick-answer') { voteState.answers[btn.dataset.cat] = btn.dataset.name; renderApp(); }
-                else if (a === 'pick-live-answer') { voteState.livePick = btn.dataset.name; renderApp(); }
+                else if (a === 'pick-answer') {
+                    const cid = btn.dataset.cat;
+                    const chosen = btn.dataset.name;
+                    voteState.answers[cid] = chosen;
+                    document.querySelectorAll(`[data-action="pick-answer"][data-cat="${CSS.escape(cid)}"]`).forEach(b => {
+                        const on = b.dataset.name === chosen;
+                        b.classList.toggle('glass-gold', on);
+                        b.classList.toggle('scale-[1.02]', on);
+                        b.classList.toggle('glass', !on);
+                        const circle = b.querySelector('span:last-child');
+                        if (circle) {
+                            circle.textContent = on ? '✓' : '';
+                            circle.className = `w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${on ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}`;
+                        }
+                    });
+                    const jBox = document.getElementById('previaJustBox');
+                    const jTxt = document.getElementById('previaJustText');
+                    if (jBox) jBox.classList.remove('hidden');
+                    if (jTxt) jTxt.placeholder = `Explica por qué votas a ${chosen}...`;
+                    const cat = galaConfig.categories.find(c => c.id === cid);
+                    const nextBtn = document.getElementById('btnPreviaNext');
+                    if (nextBtn && cat) {
+                        const jMode = getCatJustificationMode(cat);
+                        const curText = (voteState.justifications && voteState.justifications[cid] && voteState.justifications[cid].text) || '';
+                        nextBtn.disabled = jMode === 'required' && !curText.trim();
+                    }
+                }
+                else if (a === 'pick-live-answer') {
+                    const chosen = btn.dataset.name;
+                    voteState.livePick = chosen;
+                    document.querySelectorAll('[data-action="pick-live-answer"]').forEach(b => {
+                        const on = b.dataset.name === chosen;
+                        b.classList.toggle('glass-gold', on);
+                        b.classList.toggle('scale-[1.02]', on);
+                        b.classList.toggle('glass', !on);
+                        const circle = b.querySelector('span:last-child');
+                        if (circle) {
+                            circle.textContent = on ? '✓' : '';
+                            circle.className = `w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${on ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}`;
+                        }
+                    });
+                    const jBox = document.getElementById('liveJustBox');
+                    const jTxt = document.getElementById('liveJustText');
+                    if (jBox) jBox.classList.remove('hidden');
+                    if (jTxt) jTxt.placeholder = `Explica por qué votas a ${chosen}...`;
+                    const activeLiveCat = galaConfig.categories.find(c => c.id === liveState.activeCatId);
+                    const subBtn = document.getElementById('btnSubmitLiveVote');
+                    if (subBtn && activeLiveCat) {
+                        const jMode = getCatJustificationMode(activeLiveCat);
+                        const curText = (voteState.liveJustification && voteState.liveJustification.text) || '';
+                        subBtn.disabled = jMode === 'required' && !curText.trim();
+                    }
+                }
                 else if (a === 'toggle-previa-anon') {
                     const cid = btn.dataset.cat;
                     if (!voteState.justifications) voteState.justifications = {};
                     const cur = voteState.justifications[cid] || { text: '', anonymous: false };
-                    voteState.justifications[cid] = { ...cur, anonymous: !cur.anonymous };
-                    renderApp();
+                    const nextAnon = !cur.anonymous;
+                    voteState.justifications[cid] = { ...cur, anonymous: nextAnon };
+                    btn.textContent = nextAnon ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima';
+                    btn.className = `px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${nextAnon ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}`;
                 }
                 else if (a === 'toggle-live-anon') {
                     const cur = voteState.liveJustification || { text: '', anonymous: false };
-                    voteState.liveJustification = { ...cur, anonymous: !cur.anonymous };
-                    renderApp();
+                    const nextAnon = !cur.anonymous;
+                    voteState.liveJustification = { ...cur, anonymous: nextAnon };
+                    btn.textContent = nextAnon ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima';
+                    btn.className = `px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${nextAnon ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}`;
                 }
                 else if (a === 'submit-live-vote') submitLiveVote();
                 else if (a === 'submit-kahoot-answer') submitKahootAnswer(Number(btn.dataset.optIdx));
