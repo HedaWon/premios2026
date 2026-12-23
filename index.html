@@ -942,11 +942,11 @@
             });
         }
         function sortCategoriesBySections(cfg) {
-            ensureSections(cfg);
+            ensureSections(cfg, true);
             const orderMap = new Map(cfg.sections.map((s, idx) => [s.id, idx]));
             cfg.categories.sort((a, b) => {
-                const ia = orderMap.has(a.sectionId) ? orderMap.get(a.sectionId) : 9999;
-                const ib = orderMap.has(b.sectionId) ? orderMap.get(b.sectionId) : 9999;
+                const ia = !a.sectionId ? -1 : (orderMap.has(a.sectionId) ? orderMap.get(a.sectionId) : 9999);
+                const ib = !b.sectionId ? -1 : (orderMap.has(b.sectionId) ? orderMap.get(b.sectionId) : 9999);
                 return ia - ib;
             });
         }
@@ -958,6 +958,7 @@
             return String(cat?.section || '').trim() || 'General';
         }
         function getCatJustificationMode(cat) {
+            if (isKahootCat(cat) || isMediaCat(cat) || isTextCat(cat)) return 'none';
             const m = cat?.justification;
             return (m === 'optional' || m === 'required') ? m : 'none';
         }
@@ -1586,6 +1587,7 @@
         }
         function getPreviaCategories() {
             return (galaConfig.categories || []).filter(c => {
+                if (!c.sectionId) return false;
                 if (isKahootCat(c)) return false;
                 if (isMediaCat(c) || isTextCat(c)) return true;
                 return (c.mode || 'previa') === 'previa';
@@ -1719,7 +1721,7 @@
             galaConfig.friends.forEach(f => { wins[f] = 0; totalVotes[f] = 0; sectionWins[f] = 0; });
             for (let i = 0; i <= upToIdx; i++) {
                 const cat = galaConfig.categories[i];
-                if (!cat || isKahootCat(cat) || isTextCat(cat)) continue;
+                if (!cat || !cat.sectionId || isKahootCat(cat) || isTextCat(cat)) continue;
                 const w = getCategoryWinner(cat);
                 galaConfig.friends.forEach(f => totalVotes[f] += (w.counts[f] || 0));
                 if (w.total > 0) {
@@ -2643,14 +2645,14 @@
            6. MODO TV (16:9 WIDESCREEN)
            ========================================================= */
         function buildSlides() {
-            ensureSections(galaConfig);
+            ensureSections(galaConfig, true);
             sortCategoriesBySections(galaConfig);
             slides = [{ type: 'intro' }];
             let lastSectionId = null;
             const sectionOrder = [];
             const mainCats = galaConfig.categories
                 .map((cat, catIdx) => ({ cat, catIdx }))
-                .filter(({ cat }) => !isTextCat(cat));
+                .filter(({ cat }) => Boolean(cat.sectionId) && !isTextCat(cat));
 
             mainCats.forEach(({ cat, catIdx }, pos) => {
                 const secId = cat.sectionId || getCatSection(cat);
@@ -2689,20 +2691,20 @@
 
             // Preguntas de texto libre ANTES de los podios
             galaConfig.categories.forEach((cat, catIdx) => {
-                if (isTextCat(cat) && cat.textPlacement !== 'after-podium') {
+                if (cat.sectionId && isTextCat(cat) && cat.textPlacement !== 'after-podium') {
                     slides.push({ type: 'text-showcase', catIdx });
                 }
             });
 
             slides.push({ type: 'finale' });
-            if (galaConfig.categories.some(isKahootCat)) {
+            if (galaConfig.categories.some(c => c.sectionId && isKahootCat(c))) {
                 slides.push({ type: 'finale-kahoot-podium' });
             }
             slides.push({ type: 'finale-standings' });
 
             // Preguntas de texto libre DESPUÉS de los podios
             galaConfig.categories.forEach((cat, catIdx) => {
-                if (isTextCat(cat) && cat.textPlacement === 'after-podium') {
+                if (cat.sectionId && isTextCat(cat) && cat.textPlacement === 'after-podium') {
                     slides.push({ type: 'text-showcase', catIdx });
                 }
             });
@@ -4494,7 +4496,7 @@
             ].map(em => `<option value="${esc(em)}" ${iconVal === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
             const animVal = c.animation || 'fade-up';
             const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
-            const secOpts = `${!c.sectionId ? `<option value="" selected>— Sin sección (elige una) —</option>` : ''}` + editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
+            const secOpts = `<option value="" ${!c.sectionId ? 'selected' : ''}>— Sin sección (no aparece en la gala) —</option>` + editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
 
             const isKahoot = isKahootCat(c);
             const isMedia = isMediaCat(c);
@@ -4597,16 +4599,18 @@
                             }).join('')}
                         </div>
                     </div>
-                ` : `
+                ` : (!isText ? `
                     <div class="flex flex-wrap items-center justify-end gap-3 pt-0.5">
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">💬 Justificación:</span>
-                            <select data-cat-idx="${i}" data-cat-field="justification" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
-                                <option value="none" ${getCatJustificationMode(c) === 'none' ? 'selected' : ''}>Sin justificación</option>
-                                <option value="optional" ${getCatJustificationMode(c) === 'optional' ? 'selected' : ''}>Opcional</option>
-                                <option value="required" ${getCatJustificationMode(c) === 'required' ? 'selected' : ''}>Obligatoria</option>
-                            </select>
-                        </div>
+                        ${!isMedia ? `
+                            <div class="flex items-center gap-2">
+                                <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">💬 Justificación:</span>
+                                <select data-cat-idx="${i}" data-cat-field="justification" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
+                                    <option value="none" ${getCatJustificationMode(c) === 'none' ? 'selected' : ''}>Sin justificación</option>
+                                    <option value="optional" ${getCatJustificationMode(c) === 'optional' ? 'selected' : ''}>Opcional</option>
+                                    <option value="required" ${getCatJustificationMode(c) === 'required' ? 'selected' : ''}>Obligatoria</option>
+                                </select>
+                            </div>
+                        ` : ''}
                         <div class="flex items-center gap-2">
                             <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">🥁 Suspense:</span>
                             <select data-cat-idx="${i}" data-cat-field="suspenseTop" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
@@ -4617,7 +4621,7 @@
                             </select>
                         </div>
                     </div>
-                `}
+                ` : '')}
             </div>
             `;
         }
@@ -4632,9 +4636,9 @@
                 <div class="rounded-2xl border-2 border-dashed border-amber-400/50 bg-amber-400/[0.06] overflow-hidden">
                     <div class="px-4 py-2.5 bg-amber-400/15 border-b border-amber-400/25 flex items-center justify-between gap-2 flex-wrap">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0">📌 Nueva</span>
-                            <span class="font-gala text-base font-bold text-amber-200 truncate">Sin sección asignada</span>
-                            <span class="text-[11px] text-amber-100/80 shrink-0">(${unassigned.length}) — elige una sección para moverla</span>
+                            <span class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0">📌 Sin sección</span>
+                            <span class="font-gala text-base font-bold text-amber-200 truncate">No aparecerán en la gala ni en la previa</span>
+                            <span class="text-[11px] text-amber-100/80 shrink-0">(${unassigned.length}) — elige una sección para activarlas</span>
                         </div>
                     </div>
                     <div class="p-3 space-y-2.5">
