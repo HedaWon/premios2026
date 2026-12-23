@@ -849,13 +849,25 @@
             } catch (_) {}
         }
 
+        function computeVotesSig(list) {
+            return JSON.stringify((list || []).map(v => [
+                v.voterName || '',
+                v.answers || {},
+                v.kahootAnswers || {},
+                Boolean(v.previaCompleted)
+            ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+        }
+
         function loadLocalCache() {
             try {
                 const c = localStorage.getItem('galaConfig_' + appId);
                 const v = localStorage.getItem('galaVotes_' + appId);
                 const l = localStorage.getItem('galaLive_' + appId);
                 if (c) galaConfig = { ...DEFAULT_CONFIG, ...JSON.parse(c) };
-                if (v) allVotes = JSON.parse(v);
+                if (v) {
+                    allVotes = JSON.parse(v);
+                    lastAnswersSig = computeVotesSig(allVotes);
+                }
                 if (l) liveState = { ...DEFAULT_LIVE_STATE, ...JSON.parse(l) };
             } catch (_) {}
         }
@@ -873,20 +885,29 @@
             bc.onmessage = (ev) => {
                 const d = ev.data;
                 if (!d || d.type !== 'SYNC_ALL') return;
+                const cfgChanged = d.galaConfig && JSON.stringify(d.galaConfig) !== JSON.stringify(galaConfig);
+                const liveChanged = d.liveState && JSON.stringify(d.liveState) !== JSON.stringify(liveState);
                 if (d.galaConfig) galaConfig = d.galaConfig;
+                let answersChanged = false;
                 if (Array.isArray(d.allVotes)) {
                     allVotes = d.allVotes;
                     processIncomingReactions(d.allVotes);
+                    const newSig = computeVotesSig(d.allVotes);
+                    answersChanged = newSig !== lastAnswersSig;
+                    lastAnswersSig = newSig;
                 }
                 if (d.liveState) liveState = d.liveState;
-                buildSlides();
+                if (cfgChanged) buildSlides();
                 if (currentMode === 'tv') {
-                    updateLiveBadgeOnly();
-                    const sl = slides[currentSlide];
-                    if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                    const connEl = document.getElementById('liveConnectedBadge');
+                    if (connEl) {
+                        const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
+                        connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
+                    }
+                    if (cfgChanged || liveChanged || answersChanged) {
                         renderTVStage();
                     }
-                } else {
+                } else if (cfgChanged || liveChanged || answersChanged || voteState.step === 0) {
                     renderApp();
                 }
             };
@@ -3105,7 +3126,7 @@
             return `
                 <div class="w-full h-full flex flex-col items-center justify-between py-2 ${catAnimClass(cat)}">
                     <div class="text-center">
-                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} ${esc(getCatSection(cat))} · Resultados en tiempo real</p>
+                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} ${esc(getCatSection(cat))}</p>
                         <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
 
@@ -3264,7 +3285,6 @@
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
                     <div class="text-center shrink-0">
-                        <p class="text-xs uppercase tracking-widest text-emerald-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} 📝 Mensajes y textos libres (${items.length})</p>
                         <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
                     <div class="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -3476,7 +3496,7 @@
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
                     <div class="text-center shrink-0">
-                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} 💬 Justificaciones (${items.length})</p>
+                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold">Justificaciones (${items.length})</p>
                         <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
                     <div class="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -5090,7 +5110,7 @@
                     allVotes = list;
                     processIncomingReactions(list);
                     saveLocalCache();
-                    const newSig = JSON.stringify(list.map(v => [v.voterName, v.answers || {}, v.kahootAnswers || {}, Boolean(v.previaCompleted)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+                    const newSig = computeVotesSig(list);
                     const answersChanged = newSig !== lastAnswersSig;
                     lastAnswersSig = newSig;
 
