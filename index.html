@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#060812">
     <title>Gala de Premios del Año — Tiempo Real</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -17,6 +19,7 @@
 
     <style>
         :root {
+            color-scheme: dark;
             --bg-deep: #060812;
             --gold-1: #fff4c2;
             --gold-2: #F5C542;
@@ -43,22 +46,23 @@
         .font-gala { font-family: 'Playfair Display', serif; }
 
         .glass {
-            background: rgba(255, 255, 255, 0.055);
+            background: rgba(15, 23, 42, 0.72);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.2);
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
         }
 
         .glass-gold {
-            background: linear-gradient(135deg, rgba(245, 197, 66, 0.16), rgba(165, 132, 242, 0.12));
+            background: linear-gradient(135deg, rgba(245, 197, 66, 0.24), rgba(165, 132, 242, 0.18));
             backdrop-filter: blur(16px);
-            border: 1px solid rgba(245, 197, 66, 0.42);
-            box-shadow: 0 18px 46px rgba(245, 197, 66, 0.15);
+            border: 1.5px solid rgba(250, 204, 21, 0.65);
+            box-shadow: 0 18px 46px rgba(245, 197, 66, 0.18);
         }
 
         .text-gold-gradient {
-            background: linear-gradient(135deg, #fff7d1 0%, #F5C542 48%, #c98f12 100%);
+            color: #fde68a;
+            background: linear-gradient(135deg, #fffbeb 0%, #fde047 50%, #f59e0b 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
@@ -663,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.47';
-        const APP_UPDATED_AT = '23/12/2026 16:11';
+        const APP_VERSION = 'v1.48';
+        const APP_UPDATED_AT = '23/12/2026 16:12';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -698,10 +702,10 @@
         ];
 
         const KAHOOT_COLORS = [
-            { bg: 'bg-rose-600 hover:bg-rose-500', hex: '#e11d48', border: 'border-rose-400', shape: '▲', label: 'Rojo' },
-            { bg: 'bg-blue-600 hover:bg-blue-500', hex: '#2563eb', border: 'border-blue-400', shape: '◆', label: 'Azul' },
-            { bg: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hex: '#d97706', border: 'border-amber-300', shape: '●', label: 'Amarillo' },
-            { bg: 'bg-emerald-600 hover:bg-emerald-500', hex: '#16a34a', border: 'border-emerald-400', shape: '■', label: 'Verde' }
+            { bg: 'bg-rose-600 hover:bg-rose-500 text-white', hex: '#e11d48', border: 'border-rose-300', shape: '▲', label: 'Rojo' },
+            { bg: 'bg-blue-600 hover:bg-blue-500 text-white', hex: '#2563eb', border: 'border-blue-300', shape: '◆', label: 'Azul' },
+            { bg: 'bg-amber-400 hover:bg-amber-300 text-slate-950', hex: '#d97706', border: 'border-amber-200', shape: '●', label: 'Amarillo' },
+            { bg: 'bg-emerald-600 hover:bg-emerald-500 text-white', hex: '#16a34a', border: 'border-emerald-300', shape: '■', label: 'Verde' }
         ];
 
         const MUSIC_TRACKS = [
@@ -2532,18 +2536,18 @@
             }
 
             return `
-                <div class="w-full max-w-2xl mx-auto min-h-screen flex flex-col p-4 sm:p-6 pb-8">
-                    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden mb-5">
-                        <div class="h-full bg-gradient-to-r from-violet-500 to-amber-400 transition-all duration-500" style="width:${pct}%"></div>
+                <div class="w-full max-w-2xl mx-auto min-h-[100dvh] flex flex-col px-4 pt-4 pb-10 sm:p-6">
+                    <div class="w-full h-2 bg-white/15 rounded-full overflow-hidden mb-4 shrink-0">
+                        <div class="h-full bg-gradient-to-r from-violet-400 to-amber-300 transition-all duration-500" style="width:${pct}%"></div>
                     </div>
-                    <header class="flex items-center justify-between mb-5">
-                        <span class="font-gala font-bold text-amber-200 text-lg truncate">${esc(galaConfig.title)}</span>
+                    <header class="flex items-center justify-between gap-2 mb-4 shrink-0">
+                        <span class="font-gala font-bold text-amber-200 text-base sm:text-lg truncate">${esc(galaConfig.title)}</span>
                         <span class="flex items-center gap-2 shrink-0">
-                            <span class="text-[11px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider ${currentMode === 'previa' ? 'bg-violet-500/25 text-violet-200 border border-violet-400/40' : 'bg-rose-500/25 text-rose-200 border border-rose-400/40'}">${currentMode === 'previa' ? '📋 Previa' : '🔴 En vivo'}</span>
-                            ${canUseAdminTools() ? `<button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-300 cursor-pointer">Inicio</button>` : ''}
+                            <span class="text-[11px] px-2.5 py-1 rounded-full font-extrabold uppercase tracking-wider ${currentMode === 'previa' ? 'bg-violet-500/35 text-violet-100 border border-violet-300/50' : 'bg-rose-500/35 text-rose-100 border border-rose-300/50'}">${currentMode === 'previa' ? '📋 Previa' : '🔴 En vivo'}</span>
+                            ${canUseAdminTools() ? `<button type="button" data-action="go-mode" data-mode="landing" class="text-xs px-3 py-1.5 rounded-xl glass text-slate-100 font-semibold cursor-pointer">Inicio</button>` : ''}
                         </span>
                     </header>
-                    <main class="flex-1 flex flex-col justify-center">${bodyHTML}</main>
+                    <main class="flex-1 flex flex-col justify-center text-slate-100">${bodyHTML}</main>
                 </div>
             `;
         }
