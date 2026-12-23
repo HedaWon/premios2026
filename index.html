@@ -663,8 +663,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.45';
-        const APP_UPDATED_AT = '23/12/2026 16:07';
+        const APP_VERSION = 'v1.46';
+        const APP_UPDATED_AT = '23/12/2026 16:08';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -824,6 +824,12 @@
         const LIVE_HEARTBEAT_MS = 60000;
         const LIVE_CLAIM_TTL_MS = 180000;
         let liveHeartbeatInterval = null;
+        let audioRecorder = null;
+        let audioRecChunks = [];
+        let audioRecStream = null;
+        let audioRecTimer = null;
+        let audioRecSec = 0;
+        let audioRecCatId = null;
         let voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
 
         // Estado Editor & Fotomatón
@@ -2367,10 +2373,22 @@
                                     ? `<img src="${sub.dataUrl}" alt="Vista previa" class="max-h-64 mx-auto rounded-2xl border border-white/20 shadow-xl object-contain" />`
                                     : `<audio controls src="${sub.dataUrl}" class="w-full"></audio>`
                                 ) : `<div class="py-8 text-slate-400 text-sm">${isPhoto ? '📸 Sube una foto desde tu móvil' : '🎙️ Sube un audio corto desde tu móvil (máx. ~450 KB)'}</div>`}
-                                <label class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm cursor-pointer">
-                                    ${isPhoto ? '📁 Elegir foto' : '📁 Elegir audio'}
-                                    <input type="file" accept="${isPhoto ? 'image/*' : 'audio/*'}" data-voter-media-cat="${esc(cat.id)}" data-voter-media-type="${isPhoto ? 'photo' : 'audio'}" class="hidden" />
-                                </label>
+                                <div class="flex flex-wrap items-center justify-center gap-2.5">
+                                    <label class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm cursor-pointer">
+                                        ${isPhoto ? '📁 Elegir foto' : '📁 Elegir audio'}
+                                        <input type="file" accept="${isPhoto ? 'image/*' : 'audio/*'}" data-voter-media-cat="${esc(cat.id)}" data-voter-media-type="${isPhoto ? 'photo' : 'audio'}" class="hidden" />
+                                    </label>
+                                    ${isPhoto ? `
+                                        <label class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm cursor-pointer">
+                                            📷 Hacer foto
+                                            <input type="file" accept="image/*" capture="environment" data-voter-media-cat="${esc(cat.id)}" data-voter-media-type="photo" class="hidden" />
+                                        </label>
+                                    ` : `
+                                        <button type="button" data-action="toggle-audio-record" data-cat-id="${esc(cat.id)}" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl ${audioRecCatId === cat.id ? 'bg-rose-600 hover:bg-rose-500 animate-pulse' : 'bg-emerald-600 hover:bg-emerald-500'} text-white font-bold text-sm cursor-pointer">
+                                            ${audioRecCatId === cat.id ? `⏹ Detener (<span id="audioRecSecEl">${audioRecSec}</span>s)` : '🎙️ Grabar audio'}
+                                        </button>
+                                    `}
+                                </div>
                                 <input type="text" data-voter-media-caption="${esc(cat.id)}" value="${esc(sub.caption || '')}" placeholder="${isPhoto ? 'Pie de foto (opcional)...' : 'Pie de audio / título (opcional)...'}" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                             </div>
                             <div class="flex gap-3 pt-2">
@@ -2618,6 +2636,81 @@
             voteState.conflictName = '';
             voteState.step = 1;
             renderApp();
+        }
+
+        function stopAudioRecording() {
+            if (audioRecTimer) { clearInterval(audioRecTimer); audioRecTimer = null; }
+            if (audioRecorder && audioRecorder.state !== 'inactive') {
+                try { audioRecorder.stop(); } catch (_) {}
+            }
+            if (audioRecStream) {
+                audioRecStream.getTracks().forEach(t => t.stop());
+                audioRecStream = null;
+            }
+        }
+        async function toggleAudioRecording(catId) {
+            if (audioRecCatId === catId && audioRecorder && audioRecorder.state === 'recording') {
+                stopAudioRecording();
+                return;
+            }
+            stopAudioRecording();
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+                showToast("Tu navegador no soporta grabación directa. Sube un archivo de audio.");
+                return;
+            }
+            try {
+                audioRecStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioRecChunks = [];
+                audioRecSec = 0;
+                audioRecCatId = catId;
+                const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                    ? 'audio/webm;codecs=opus'
+                    : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+                audioRecorder = mime ? new MediaRecorder(audioRecStream, { mimeType: mime, audioBitsPerSecond: 48000 }) : new MediaRecorder(audioRecStream);
+                audioRecorder.ondataavailable = (ev) => {
+                    if (ev.data && ev.data.size > 0) audioRecChunks.push(ev.data);
+                };
+                audioRecorder.onstop = () => {
+                    const finishedCat = audioRecCatId;
+                    audioRecCatId = null;
+                    if (audioRecTimer) { clearInterval(audioRecTimer); audioRecTimer = null; }
+                    if (audioRecStream) {
+                        audioRecStream.getTracks().forEach(t => t.stop());
+                        audioRecStream = null;
+                    }
+                    const blob = new Blob(audioRecChunks, { type: audioRecorder.mimeType || 'audio/webm' });
+                    if (blob.size > 460 * 1024) {
+                        showToast("Grabación demasiado larga (máx. 450 KB). Graba un audio más corto.");
+                        renderApp();
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        if (!voteState.mediaSubmissions) voteState.mediaSubmissions = {};
+                        const cur = voteState.mediaSubmissions[finishedCat] || { dataUrl: '', caption: '' };
+                        voteState.mediaSubmissions[finishedCat] = { ...cur, dataUrl: reader.result };
+                        renderApp();
+                        showToast("🎙️ Audio grabado correctamente");
+                    };
+                    reader.readAsDataURL(blob);
+                };
+                audioRecorder.start();
+                renderApp();
+                audioRecTimer = setInterval(() => {
+                    audioRecSec++;
+                    const el = document.getElementById('audioRecSecEl');
+                    if (el) el.textContent = String(audioRecSec);
+                    if (audioRecSec >= 25) {
+                        stopAudioRecording();
+                        showToast("⏱ Límite de 25s alcanzado");
+                    }
+                }, 1000);
+            } catch (err) {
+                console.warn("Mic error:", err);
+                audioRecCatId = null;
+                showToast("No se pudo acceder al micrófono. Revisa los permisos o sube un archivo.");
+                renderApp();
+            }
         }
 
         async function submitPreviaVotes() {
@@ -5342,6 +5435,7 @@
                 else if (a === 'toggle-sound') toggleSound();
                 else if (a === 'reveal-suspense') runSuspenseReveal(btn.dataset.catId);
                 else if (a === 'send-reaction') sendLiveReaction(btn.dataset.emoji);
+                else if (a === 'toggle-audio-record') toggleAudioRecording(btn.dataset.catId);
                 else if (a === 'open-qr') openQRModal(btn.dataset.share || 'vivo');
                 else if (a === 'open-booth') openPhotobooth();
                 else if (a === 'open-editor') openEditor();
