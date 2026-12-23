@@ -663,6 +663,9 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
+        const APP_VERSION = 'v1.43';
+        const APP_UPDATED_AT = '23/12/2026 15:41';
+
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
             { main: '#A584F2', dark: '#4c1d95', light: '#ddd6fe' },
@@ -1982,6 +1985,9 @@
                 `;
             }
             return `
+                <div class="fixed top-4 right-4 z-30 px-3 py-1.5 rounded-xl glass text-[11px] font-semibold text-slate-300 border border-white/15">
+                    <span class="text-amber-300 font-extrabold">${APP_VERSION}</span> · ${APP_UPDATED_AT}
+                </div>
                 <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
                     <div class="glass rounded-3xl p-8 max-w-md w-full space-y-5 border border-amber-400/30">
                         <div class="text-5xl">🔒</div>
@@ -2046,6 +2052,9 @@
             `;
 
             return `
+                <div class="fixed top-4 right-4 z-30 px-3 py-1.5 rounded-xl glass text-[11px] font-semibold text-slate-300 border border-white/15">
+                    <span class="text-amber-300 font-extrabold">${APP_VERSION}</span> · ${APP_UPDATED_AT}
+                </div>
                 <div class="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
                     ${hero}
                     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 w-full max-w-[94vw] xl:max-w-7xl">
