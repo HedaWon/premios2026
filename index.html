@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.49';
-        const APP_UPDATED_AT = '23/12/2026 16:16';
+        const APP_VERSION = 'v1.50';
+        const APP_UPDATED_AT = '23/12/2026 16:21';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -3996,6 +3996,16 @@
             renderTVStage();
         }
         function tvPrev() {
+            const sl = slides[currentSlide];
+            if (sl && sl.type === 'media-showcase') {
+                const cat = galaConfig.categories[sl.catIdx];
+                const curIdx = mediaShowcaseIdx.get(cat.id) || 0;
+                if (curIdx > 0) {
+                    mediaShowcaseIdx.set(cat.id, curIdx - 1);
+                    renderTVStage();
+                    return;
+                }
+            }
             if (currentSlide > 0) {
                 currentSlide--;
                 renderTVStage();
