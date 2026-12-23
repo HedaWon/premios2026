@@ -663,8 +663,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.44';
-        const APP_UPDATED_AT = '23/12/2026 16:02';
+        const APP_VERSION = 'v1.45';
+        const APP_UPDATED_AT = '23/12/2026 16:07';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -3780,10 +3780,16 @@
 
         function renderFinaleStandings() {
             const st = computeStandings(galaConfig.categories.length - 1);
-            const hasKahoot = galaConfig.categories.some(isKahootCat);
+            const hasKahoot = galaConfig.categories.some(c => c.sectionId && isKahootCat(c));
             const kMap = {};
+            const kahootWinnerSet = new Set();
             if (hasKahoot) {
-                computeKahootStandings().forEach(k => { kMap[k.name] = k.points; });
+                const kst = computeKahootStandings();
+                kst.forEach(k => { kMap[k.name] = k.points; });
+                const maxK = kst.length ? kst[0].points : 0;
+                if (maxK > 0) {
+                    kst.filter(k => k.points === maxK).forEach(k => kahootWinnerSet.add(k.name));
+                }
             }
             const maxW = Math.max(...st.map(s => s.wins), 1);
             const wonByPerson = {};
@@ -3814,9 +3820,12 @@
                                 <div class="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
                                     <div class="flex items-center gap-3 sm:gap-4">
                                         <span class="w-8 text-center font-extrabold text-lg sm:text-xl">${medal}</span>
-                                        <div class="flex items-center gap-2.5 w-36 sm:w-44 shrink-0">
-                                            ${avatarHTML(p.name, 42, i === 0 ? '#F5C542' : getFriendColor(p.name).main)}
-                                            <span class="font-bold text-sm sm:text-lg truncate">${esc(p.name)}</span>
+                                        <div class="flex items-center gap-2.5 min-w-0 flex-wrap sm:flex-nowrap w-44 sm:w-56 shrink-0">
+                                            ${avatarHTML(p.name, 42, kahootWinnerSet.has(p.name) ? '#A584F2' : (i === 0 ? '#F5C542' : getFriendColor(p.name).main))}
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-sm sm:text-lg truncate">${esc(p.name)}</div>
+                                                ${kahootWinnerSet.has(p.name) ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md">👑⚡ Ganador Kahoot</span>` : ''}
+                                            </div>
                                         </div>
                                         <div class="flex-1 h-5 bg-white/10 rounded-full overflow-hidden">
                                             <div class="rank-bar h-full rounded-full bg-gradient-to-r ${grad}" style="width:0%" data-w="${wPct}%"></div>
