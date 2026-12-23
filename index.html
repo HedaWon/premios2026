@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#060812">
-    <title>Gala de Premios del Año — Tiempo Real</title>
+    <title>Gala de Premios del Año</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter & Playfair Display -->
@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.56';
-        const APP_UPDATED_AT = '23/12/2026 16:45';
+        const APP_VERSION = 'v1.57';
+        const APP_UPDATED_AT = '23/12/2026 16:46';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2063,7 +2063,6 @@
         function renderLanding() {
             const hero = `
                 <div class="w-24 h-24 rounded-3xl glass-gold flex items-center justify-center text-5xl mb-6 animate-float overflow-hidden">${galaLogoHTML()}</div>
-                <p class="uppercase tracking-[0.28em] text-xs text-amber-300 font-bold mb-2">Gala en Tiempo Real</p>
                 <h1 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient mb-3">${esc(galaConfig.title)}</h1>
                 <p class="text-slate-300 text-base sm:text-lg max-w-3xl mb-10">${esc(galaConfig.subtitle)}</p>
             `;
