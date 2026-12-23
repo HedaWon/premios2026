@@ -4780,18 +4780,49 @@
                                 const locks = [];
                                 if (hasCompletedPrevia(v.voterName)) locks.push('🔒 Previa');
                                 if (isLiveClaimActive(v)) locks.push('🔒 En vivo');
+                                const voterJusts = [];
+                                cats.forEach(c => {
+                                    const j = v.justifications && v.justifications[c.id];
+                                    if (j && String(j.text || '').trim()) {
+                                        voterJusts.push({ title: c.title, pick: v.answers && v.answers[c.id], text: String(j.text).trim(), anonymous: Boolean(j.anonymous) });
+                                    }
+                                    const tx = v.textAnswers && v.textAnswers[c.id];
+                                    if (tx && String(tx).trim()) {
+                                        voterJusts.push({ title: c.title, pick: '', text: String(tx).trim(), anonymous: false });
+                                    }
+                                });
                                 return `
-                                    <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-2">
-                                        <div class="flex items-center gap-2.5 min-w-0">
-                                            ${avatarHTML(v.voterName, 34, getFriendColor(v.voterName).main)}
-                                            <div class="min-w-0">
-                                                <div class="font-bold text-sm text-white truncate">${esc(v.voterName)}</div>
-                                                <div class="text-[11px] text-slate-400 truncate">${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}${locks.length ? ` · ${locks.join(' ')}` : ''}</div>
+                                    <div class="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2.5 min-w-0">
+                                                ${avatarHTML(v.voterName, 34, getFriendColor(v.voterName).main)}
+                                                <div class="min-w-0">
+                                                    <div class="font-bold text-sm text-white truncate">${esc(v.voterName)}</div>
+                                                    <div class="text-[11px] text-slate-400 truncate">${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}${locks.length ? ` · ${locks.join(' ')}` : ''}</div>
+                                                </div>
                                             </div>
+                                            <button type="button" data-action="clear-voter-votes" data-voter="${esc(v.voterName)}" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer shrink-0">
+                                                🗑️ Borrar
+                                            </button>
                                         </div>
-                                        <button type="button" data-action="clear-voter-votes" data-voter="${esc(v.voterName)}" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer shrink-0">
-                                            🗑️ Borrar
-                                        </button>
+                                        ${voterJusts.length > 0 ? `
+                                            <details class="text-xs">
+                                                <summary class="cursor-pointer select-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/20 border border-violet-400/30 text-violet-200 font-bold">
+                                                    💬 Ver justificaciones (${voterJusts.length})
+                                                </summary>
+                                                <div class="mt-2 space-y-1.5">
+                                                    ${voterJusts.map(j => `
+                                                        <div class="p-2.5 rounded-xl bg-black/35 border border-white/10 space-y-1">
+                                                            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                                                                <strong class="text-amber-200">${esc(j.title)}</strong>
+                                                                <span class="text-slate-300">${j.pick ? `→ ${esc(j.pick)}` : ''}${j.anonymous ? ' · 🕵️ Anónima' : ''}</span>
+                                                            </div>
+                                                            <p class="text-slate-100 italic break-words">“${esc(j.text)}”</p>
+                                                        </div>
+                                                    `).join('')}
+                                                </div>
+                                            </details>
+                                        ` : ''}
                                     </div>
                                 `;
                             }).join('')}
@@ -4805,6 +4836,18 @@
                 const entries = allVotes
                     .filter(v => v.answers && v.answers[cat.id])
                     .map(v => ({ voter: v.voterName, pick: v.answers[cat.id] }));
+                const catJusts = allVotes
+                    .filter(v => (v.justifications && v.justifications[cat.id] && String(v.justifications[cat.id].text || '').trim()) || (v.textAnswers && String(v.textAnswers[cat.id] || '').trim()))
+                    .map(v => {
+                        const j = v.justifications && v.justifications[cat.id];
+                        const tx = v.textAnswers && v.textAnswers[cat.id];
+                        return {
+                            voter: v.voterName,
+                            pick: v.answers && v.answers[cat.id],
+                            text: j && String(j.text || '').trim() ? String(j.text).trim() : String(tx || '').trim(),
+                            anonymous: Boolean(j && j.anonymous)
+                        };
+                    });
                 return `
                     <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -4818,6 +4861,7 @@
                                         <span class="text-amber-200/90">${esc(getCatSection(cat))}</span>
                                         <span>·</span>
                                         <span class="${entries.length > 0 ? 'text-emerald-300 font-semibold' : ''}">${entries.length} ${entries.length === 1 ? 'respuesta' : 'respuestas'}</span>
+                                        ${catJusts.length > 0 ? `<span>·</span><span class="text-violet-300 font-semibold">💬 ${catJusts.length}</span>` : ''}
                                     </div>
                                 </div>
                             </div>
@@ -4831,6 +4875,24 @@
                                </div>`
                             : `<div class="text-xs text-slate-500 italic">Sin respuestas registradas en esta pregunta.</div>`
                         }
+                        ${catJusts.length > 0 ? `
+                            <details class="text-xs pt-1">
+                                <summary class="cursor-pointer select-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-500/20 border border-violet-400/30 text-violet-200 font-bold">
+                                    💬 Ver justificaciones (${catJusts.length})
+                                </summary>
+                                <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    ${catJusts.map(j => `
+                                        <div class="p-3 rounded-xl bg-black/35 border border-white/10 space-y-1">
+                                            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                                                <strong class="text-amber-200">${esc(j.voter)}${j.anonymous ? ' (🕵️ Anónima)' : ''}</strong>
+                                                ${j.pick ? `<span class="text-slate-300">→ ${esc(j.pick)}</span>` : ''}
+                                            </div>
+                                            <p class="text-slate-100 italic break-words">“${esc(j.text)}”</p>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </details>
+                        ` : ''}
                     </div>
                 `;
             }).join('');
