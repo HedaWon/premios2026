@@ -1647,7 +1647,7 @@
             };
         }
         function getSectionWinner(sectionId) {
-            const secCats = galaConfig.categories.filter(c => (c.sectionId || getCatSection(c)) === sectionId);
+            const secCats = galaConfig.categories.filter(c => !isKahootCat(c) && (c.sectionId || getCatSection(c)) === sectionId);
             const wins = {}, votes = {};
             galaConfig.friends.forEach(f => { wins[f] = 0; votes[f] = 0; });
             let totalPlayed = 0;
@@ -1699,7 +1699,7 @@
             galaConfig.friends.forEach(f => { wins[f] = 0; totalVotes[f] = 0; sectionWins[f] = 0; });
             for (let i = 0; i <= upToIdx; i++) {
                 const cat = galaConfig.categories[i];
-                if (!cat) continue;
+                if (!cat || isKahootCat(cat)) continue;
                 const w = getCategoryWinner(cat);
                 galaConfig.friends.forEach(f => totalVotes[f] += (w.counts[f] || 0));
                 if (w.total > 0) {
@@ -2556,7 +2556,6 @@
                     slides.push({ type: 'kahoot-lobby', catIdx });
                     slides.push({ type: 'kahoot-play', catIdx });
                     slides.push({ type: 'kahoot-results', catIdx });
-                    slides.push({ type: 'leaderboard', catIdx });
                 } else {
                     slides.push({ type: 'cat-intro', catIdx });
                     slides.push({ type: 'cat-chart', catIdx });
@@ -2816,10 +2815,10 @@
             } else if (slide.type === 'cat-chart') {
                 const cat = galaConfig.categories[slide.catIdx];
                 const topN = cat && !revealedChartIds.has(cat.id) ? getCatSuspenseTop(cat) : 0;
-                const rem = topN > 0 ? (chartSuspenseRem.has(cat.id) ? chartSuspenseRem.get(cat.id) : topN) : 0;
                 if (cat && topN > 0 && !chartSuspenseRem.has(cat.id)) {
-                    const posCount = galaConfig.friends.filter(f => (getCategoryCounts(cat)[f] || 0) > 0).length;
-                    chartSuspenseRem.set(cat.id, Math.min(topN, posCount));
+                    const counts = getCategoryCounts(cat);
+                    const distinctVotes = [...new Set(galaConfig.friends.map(f => counts[f] || 0).filter(v => v > 0))];
+                    chartSuspenseRem.set(cat.id, Math.min(topN, distinctVotes.length));
                 }
                 const activeHiddenCount = cat && !revealedChartIds.has(cat.id) ? (chartSuspenseRem.get(cat.id) || 0) : 0;
                 stage.innerHTML = renderComplexPieSVG(slide.catIdx, activeHiddenCount);
@@ -2889,9 +2888,11 @@
                 };
             });
 
-            // Asignar ranking (1 = ganador, 2 = segundo, 3 = tercero...) entre quienes tienen votos
-            const rankedPos = slices.filter(s => s.votes > 0).sort((a, b) => b.votes - a.votes || a.idx - b.idx);
-            rankedPos.forEach((s, rIdx) => { s.rank = rIdx + 1; });
+            // Asignar ranking denso por bloques de votos (empates comparten posición: 1, 2, 3...)
+            const distinctVotes = [...new Set(slices.filter(s => s.votes > 0).map(s => s.votes))].sort((a, b) => b - a);
+            slices.forEach(s => {
+                if (s.votes > 0) s.rank = distinctVotes.indexOf(s.votes) + 1;
+            });
 
             const leftSide = [], rightSide = [];
             slices.forEach(s => {
@@ -3104,11 +3105,11 @@
                 stopKahootReadPhase();
                 let readLeft = 5;
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-[92vw] xl:max-w-6xl space-y-6 anim-zoom-in px-4">
-                        <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
-                        <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words">${esc(cat.title)}</h2>
+                    <div class="w-full h-full max-w-[92vw] xl:max-w-6xl flex flex-col items-center justify-center overflow-y-auto py-4 gap-6 text-center anim-zoom-in px-4">
+                        <div class="flex justify-center animate-float shrink-0">${catIconHTML(cat, 88)}</div>
+                        <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words w-full">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-base sm:text-xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
-                        <div class="max-w-md mx-auto space-y-2 pt-2">
+                        <div class="w-full max-w-md mx-auto space-y-2 pt-2 shrink-0">
                             <div id="kahootReadCount" class="font-gala text-5xl font-black text-amber-300">${readLeft}</div>
                             <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
                                 <div id="kahootReadBar" class="h-full bg-gradient-to-r from-violet-500 to-amber-400 transition-all duration-1000" style="width:100%"></div>
@@ -3137,16 +3138,19 @@
             const answeredCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
             stage.innerHTML = `
                 <div class="w-full h-full max-w-[95vw] xl:max-w-7xl flex flex-col justify-between py-2 min-h-0 gap-3 animate-in px-2">
-                    <div class="shrink-0 glass rounded-2xl px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0 flex-1">
-                            <div class="shrink-0">${catIconHTML(cat, 44)}</div>
-                            <h2 class="font-gala text-lg sm:text-2xl lg:text-3xl font-bold text-gold-gradient leading-snug break-words">${esc(cat.title)}</h2>
+                    <div class="shrink-0 glass rounded-2xl px-4 py-3 space-y-2.5">
+                        <div class="flex items-center justify-between gap-3 flex-wrap">
+                            <div class="flex items-center gap-2">
+                                <span class="shrink-0">${catIconHTML(cat, 32)}</span>
+                                <span class="text-xs font-extrabold uppercase tracking-widest text-violet-200">⚡ Kahoot en directo</span>
+                            </div>
+                            <div class="flex items-center gap-2.5 shrink-0">
+                                <span class="px-3 py-1.5 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
+                                <span class="px-3.5 py-1.5 rounded-xl glass-gold font-gala text-xl sm:text-2xl font-black text-amber-200 live-timer-value">${remSec}s</span>
+                                <button type="button" data-action="close-live" class="px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
+                            </div>
                         </div>
-                        <div class="flex items-center justify-end gap-2.5 shrink-0">
-                            <span class="px-3.5 py-2 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
-                            <span class="w-14 h-14 rounded-2xl glass-gold flex items-center justify-center font-gala text-2xl sm:text-3xl font-black text-amber-200 live-timer-value">${remSec}s</span>
-                            <button type="button" data-action="close-live" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
-                        </div>
+                        <h2 class="font-gala text-lg sm:text-2xl lg:text-3xl font-bold text-gold-gradient leading-snug break-words text-center">${esc(cat.title)}</h2>
                     </div>
                     <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-stretch py-1">
                         ${opts.map((optText, oIdx) => {
@@ -3428,7 +3432,7 @@
                     </div>` : ''}
 
                     <div class="podium-details w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        ${galaConfig.categories.map(cat => {
+                        ${galaConfig.categories.filter(c => !isKahootCat(c)).map(cat => {
                             const w = getCategoryWinner(cat);
                             return `
                                 <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
@@ -3519,6 +3523,7 @@
             const wonByPerson = {};
             galaConfig.friends.forEach(f => wonByPerson[f] = []);
             galaConfig.categories.forEach(cat => {
+                if (isKahootCat(cat)) return;
                 const w = getCategoryWinner(cat);
                 if (w.total > 0) {
                     w.all.forEach(n => {
