@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.48';
-        const APP_UPDATED_AT = '23/12/2026 16:12';
+        const APP_VERSION = 'v1.49';
+        const APP_UPDATED_AT = '23/12/2026 16:16';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -5480,7 +5480,7 @@
                         b.classList.toggle('glass-gold', on);
                         b.classList.toggle('scale-[1.02]', on);
                         b.classList.toggle('glass', !on);
-                        const circle = b.querySelector('span:last-child');
+                        const circle = b.querySelector(':scope > span:last-child');
                         if (circle) {
                             circle.textContent = on ? '✓' : '';
                             circle.className = `w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${on ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}`;
@@ -5506,7 +5506,7 @@
                         b.classList.toggle('glass-gold', on);
                         b.classList.toggle('scale-[1.02]', on);
                         b.classList.toggle('glass', !on);
-                        const circle = b.querySelector('span:last-child');
+                        const circle = b.querySelector(':scope > span:last-child');
                         if (circle) {
                             circle.textContent = on ? '✓' : '';
                             circle.className = `w-7 h-7 rounded-full border-2 flex items-center justify-center pointer-events-none ${on ? 'bg-amber-400 border-amber-300 text-slate-950 font-bold' : 'border-white/25'}`;
