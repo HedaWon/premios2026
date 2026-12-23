@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.59';
-        const APP_UPDATED_AT = '23/12/2026 16:54';
+        const APP_VERSION = 'v1.60';
+        const APP_UPDATED_AT = '23/12/2026 17:01';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -962,7 +962,7 @@
             const parts = String(name || '?').trim().split(/\s+/);
             return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
         }
-        function ensureSections(cfg, keepUnassigned = false) {
+        function ensureSections(cfg, keepUnassigned = true) {
             if (!cfg) return;
             if (!Array.isArray(cfg.sections)) cfg.sections = [];
             if (!Array.isArray(cfg.categories)) cfg.categories = [];
