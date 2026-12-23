@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.54';
-        const APP_UPDATED_AT = '23/12/2026 16:36';
+        const APP_VERSION = 'v1.55';
+        const APP_UPDATED_AT = '23/12/2026 16:42';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -898,6 +898,28 @@
             }
         }
 
+        function updateLiveCountersInPlace() {
+            const connEl = document.getElementById('liveConnectedBadge');
+            if (connEl) {
+                const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
+                connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
+            }
+            const votedEl = document.getElementById('liveVotedCountBadge');
+            if (votedEl) {
+                const sl = slides[currentSlide];
+                const cat = sl && sl.catIdx !== undefined ? galaConfig.categories[sl.catIdx] : null;
+                if (cat) {
+                    if (isKahootCat(cat)) {
+                        const ansCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
+                        votedEl.textContent = `${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}`;
+                    } else {
+                        const vc = getCategoryVotersCount(cat.id);
+                        votedEl.textContent = `${vc} de ${galaConfig.friends.length} han votado`;
+                    }
+                }
+            }
+        }
+
         if (bc) {
             bc.onmessage = (ev) => {
                 const d = ev.data;
@@ -916,12 +938,12 @@
                 if (d.liveState) liveState = d.liveState;
                 if (cfgChanged) buildSlides();
                 if (currentMode === 'tv') {
-                    const connEl = document.getElementById('liveConnectedBadge');
-                    if (connEl) {
-                        const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
-                        connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
-                    }
-                    if (cfgChanged || liveChanged || answersChanged) {
+                    updateLiveCountersInPlace();
+                    const sl = slides[currentSlide];
+                    const isLiveVotingSlide = sl && (sl.type === 'cat-intro' || sl.type === 'media-vote' || sl.type === 'kahoot-play');
+                    if (cfgChanged || liveChanged) {
+                        renderTVStage(isLiveVotingSlide);
+                    } else if (answersChanged && !isLiveVotingSlide) {
                         renderTVStage();
                     }
                 } else if (cfgChanged || liveChanged || answersChanged || voteState.step === 0) {
@@ -1881,7 +1903,7 @@
             startLiveTimerTicker();
             broadcastSync();
             await saveLiveStateRemote();
-            renderTVStage();
+            renderTVStage(true);
             showToast("🔴 ¡Votación en vivo abierta en los móviles!");
         }
 
@@ -1940,7 +1962,7 @@
             startLiveTimerTicker();
             broadcastSync();
             await saveLiveStateRemote();
-            renderTVStage();
+            renderTVStage(true);
             showToast(`⏱ Temporizador de ${sec}s activado`);
         }
 
@@ -2928,7 +2950,7 @@
             }
             return rows;
         }
-        function renderTVStage() {
+        function renderTVStage(skipAnim = false) {
             const stage = document.getElementById('tvStage');
             if (!stage) return;
             const slide = slides[currentSlide];
@@ -3044,8 +3066,8 @@
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
 
                 stage.innerHTML = `
-                    ${renderAnimProps(cat.animation)}
-                    <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-7xl space-y-5 ${catAnimClass(cat)} px-2">
+                    ${skipAnim ? '' : renderAnimProps(cat.animation)}
+                    <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-7xl space-y-5 ${skipAnim ? '' : catAnimClass(cat)} px-2">
                         <div class="flex items-center justify-center gap-2 flex-wrap">
                             <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
                                 ${esc(getCatSection(cat))}
@@ -3064,7 +3086,7 @@
                         ${isLiveCat ? `
                             <div class="glass-gold rounded-3xl p-4 sm:p-5 max-w-3xl mx-auto space-y-3">
                                 <div class="flex items-center justify-center gap-3 flex-wrap text-sm font-bold">
-                                    <span class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
+                                    <span id="liveVotedCountBadge" class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
                                         ${votedCount} de ${galaConfig.friends.length} han votado
                                     </span>
                                     <span id="liveConnectedBadge" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1.5">
@@ -3107,7 +3129,7 @@
                         ` : ''}
                     </div>
                 `;
-                triggerAnimEffects(cat.animation);
+                if (!skipAnim) triggerAnimEffects(cat.animation);
             } else if (slide.type === 'cat-chart') {
                 const cat = galaConfig.categories[slide.catIdx];
                 const topN = cat && !revealedChartIds.has(cat.id) ? getCatSuspenseTop(cat) : 0;
@@ -3589,7 +3611,7 @@
                                 <span class="text-xs font-extrabold uppercase tracking-widest text-violet-200">⚡ Kahoot en directo</span>
                             </div>
                             <div class="flex items-center gap-2.5 shrink-0">
-                                <span class="px-3 py-1.5 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
+                                <span id="liveVotedCountBadge" class="px-3 py-1.5 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
                                 <span class="px-3.5 py-1.5 rounded-xl glass-gold font-gala text-xl sm:text-2xl font-black text-amber-200 live-timer-value">${remSec}s</span>
                                 <button type="button" data-action="close-live" class="px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
                             </div>
@@ -5406,7 +5428,11 @@
                         liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
                         saveLocalCache();
                         if (liveState.activeCatId) startLiveTimerTicker(); else stopLiveTimerTicker();
-                        if (currentMode === 'tv' && canUseAdminTools()) renderTVStage();
+                        if (currentMode === 'tv' && canUseAdminTools()) {
+                            const sl = slides[currentSlide];
+                            const isLiveVotingSlide = sl && (sl.type === 'cat-intro' || sl.type === 'media-vote' || sl.type === 'kahoot-play');
+                            renderTVStage(isLiveVotingSlide);
+                        }
                         else renderApp();
                     }
                 }, (err) => console.warn("Snapshot live:", err))
@@ -5424,14 +5450,10 @@
                     lastAnswersSig = newSig;
 
                     if (currentMode === 'tv' && canUseAdminTools()) {
-                        const connEl = document.getElementById('liveConnectedBadge');
-                        if (connEl) {
-                            const connectedCount = list.filter(v => isLiveClaimActive(v)).length;
-                            connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
-                        }
+                        updateLiveCountersInPlace();
                         if (answersChanged) {
                             const sl = slides[currentSlide];
-                            if (sl && (sl.type === 'cat-intro' || sl.type === 'media-vote' || sl.type === 'cat-chart' || sl.type === 'cat-justifications' || sl.type === 'kahoot-lobby' || sl.type === 'kahoot-play' || sl.type === 'kahoot-results' || sl.type === 'leaderboard' || sl.type === 'finale' || sl.type === 'finale-standings')) {
+                            if (sl && (sl.type === 'cat-chart' || sl.type === 'cat-justifications' || sl.type === 'kahoot-lobby' || sl.type === 'kahoot-results' || sl.type === 'leaderboard' || sl.type === 'finale' || sl.type === 'finale-standings')) {
                                 renderTVStage();
                             }
                         }
