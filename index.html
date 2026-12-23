@@ -774,6 +774,7 @@
         let sfxMasterGain = null;
         let bgMasterGain = null;
         let revealedChartIds = new Set();
+        let chartSuspenseRem = new Map();
         let seenReactionIds = new Set();
         let reactionsInitialized = false;
         let lastReactionSentAt = 0;
@@ -929,6 +930,13 @@
                 if (sec && String(sec.name || '').trim()) return sec.name.trim();
             }
             return String(cat?.section || '').trim() || 'General';
+        }
+        function getCatSuspenseTop(cat) {
+            if (!cat) return 0;
+            if (cat.suspenseTop !== undefined && cat.suspenseTop !== null && cat.suspenseTop !== '') {
+                return Math.max(0, Math.min(3, Number(cat.suspenseTop) || 0));
+            }
+            return cat.suspense ? 1 : 0;
         }
         function catAnimClass(cat) {
             const val = cat?.animation || 'fade-up';
@@ -2342,9 +2350,15 @@
                 triggerAnimEffects(cat.animation);
             } else if (slide.type === 'cat-chart') {
                 const cat = galaConfig.categories[slide.catIdx];
-                const hideWinner = Boolean(cat && cat.suspense && !revealedChartIds.has(cat.id));
-                stage.innerHTML = renderComplexPieSVG(slide.catIdx, hideWinner);
-                animatePieSVG(hideWinner);
+                const topN = cat && !revealedChartIds.has(cat.id) ? getCatSuspenseTop(cat) : 0;
+                const rem = topN > 0 ? (chartSuspenseRem.has(cat.id) ? chartSuspenseRem.get(cat.id) : topN) : 0;
+                if (cat && topN > 0 && !chartSuspenseRem.has(cat.id)) {
+                    const posCount = galaConfig.friends.filter(f => (getCategoryCounts(cat)[f] || 0) > 0).length;
+                    chartSuspenseRem.set(cat.id, Math.min(topN, posCount));
+                }
+                const activeHiddenCount = cat && !revealedChartIds.has(cat.id) ? (chartSuspenseRem.get(cat.id) || 0) : 0;
+                stage.innerHTML = renderComplexPieSVG(slide.catIdx, activeHiddenCount);
+                animatePieSVG(activeHiddenCount > 0);
             } else if (slide.type === 'leaderboard') {
                 stage.innerHTML = renderLeaderboardView(slide.catIdx);
                 requestAnimationFrame(() => {
@@ -2375,7 +2389,7 @@
             return `M ${p1.x} ${p1.y} A ${rO} ${rO} 0 ${large} 1 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rI} ${rI} 0 ${large} 0 ${p4.x} ${p4.y} Z`;
         }
 
-        function renderComplexPieSVG(idx, hideWinner = false) {
+        function renderComplexPieSVG(idx, hiddenTopCount = 0) {
             const cat = galaConfig.categories[idx];
             const winner = getCategoryWinner(cat);
             const cx = 500, cy = 260, rO = 168, rI = 66;
@@ -2393,9 +2407,14 @@
                     start, end, mid,
                     col: COLORS[i % COLORS.length],
                     isWinner: winner.total > 0 && winner.all.includes(name),
-                    idx: i
+                    idx: i,
+                    rank: 999
                 };
             });
+
+            // Asignar ranking (1 = ganador, 2 = segundo, 3 = tercero...) entre quienes tienen votos
+            const rankedPos = slices.filter(s => s.votes > 0).sort((a, b) => b.votes - a.votes || a.idx - b.idx);
+            rankedPos.forEach((s, rIdx) => { s.rank = rIdx + 1; });
 
             const leftSide = [], rightSide = [];
             slices.forEach(s => {
@@ -2435,8 +2454,9 @@
                 const d = buildDonutPath(cx, cy, rO, rI, s.start, s.end);
                 const rad = (s.mid - 90) * Math.PI / 180;
                 const dx = Math.cos(rad) * 16, dy = Math.sin(rad) * 16;
-                const hiddenCls = hideWinner && s.isWinner ? ' winner-hidden' : '';
-                return `<g class="pie-slice${hiddenCls}" data-winner="${s.isWinner}" data-dx="${dx.toFixed(1)}" data-dy="${dy.toFixed(1)}">
+                const isHidden = hiddenTopCount > 0 && s.rank <= hiddenTopCount;
+                const hiddenCls = isHidden ? ' winner-hidden' : '';
+                return `<g class="pie-slice${hiddenCls}" data-rank="${s.rank}" data-winner="${s.isWinner}" data-dx="${dx.toFixed(1)}" data-dy="${dy.toFixed(1)}">
                     <path d="${d}" fill="url(#g_${s.idx})" stroke="${s.isWinner ? '#fff4c2' : '#060812'}" stroke-width="${s.isWinner ? 3.5 : 2.5}" filter="${s.isWinner ? 'url(#wGlow)' : 'none'}"/>
                 </g>`;
             }).join('');
@@ -2448,9 +2468,10 @@
                 const tx = isRight ? cardX + 56 : cardX - 56;
                 const anchor = isRight ? 'start' : 'end';
                 const photo = galaConfig.photos && galaConfig.photos[it.name];
-                const hiddenCls = hideWinner && it.isWinner ? ' winner-hidden' : '';
+                const isHidden = hiddenTopCount > 0 && it.rank <= hiddenTopCount;
+                const hiddenCls = isHidden ? ' winner-hidden' : '';
                 return `
-                    <g class="callout-group${hiddenCls}" data-winner="${it.isWinner}">
+                    <g class="callout-group${hiddenCls}" data-rank="${it.rank}" data-winner="${it.isWinner}">
                         <path d="M ${it.outerPt.x.toFixed(1)} ${it.outerPt.y.toFixed(1)} L ${it.elbowX.toFixed(1)} ${it.labelY.toFixed(1)} L ${lineEndX} ${it.labelY.toFixed(1)}" fill="none" stroke="${it.isWinner ? '#F5C542' : it.col.main}" stroke-width="${it.isWinner ? 2.6 : 1.8}"/>
                         <circle cx="${it.outerPt.x.toFixed(1)}" cy="${it.outerPt.y.toFixed(1)}" r="4.5" fill="${it.isWinner ? '#fff4c2' : it.col.main}"/>
                         <g transform="translate(${avX}, ${it.labelY.toFixed(1)})">
@@ -2511,31 +2532,42 @@
             `;
         }
 
-        function revealSuspenseWinner(catId) {
-            revealedChartIds.add(catId);
-            document.querySelectorAll('.pie-slice.winner-hidden').forEach(el => {
+        function revealNextSuspenseRank(catId) {
+            const rem = chartSuspenseRem.get(catId) || 0;
+            if (rem <= 0) return false;
+            const rankToReveal = rem;
+            chartSuspenseRem.set(catId, rem - 1);
+
+            document.querySelectorAll(`.pie-slice[data-rank="${rankToReveal}"]`).forEach(el => {
                 el.classList.remove('winner-hidden');
-                el.style.transform = 'scale(1.1)';
+                if (rankToReveal === 1 || el.dataset.winner === 'true') {
+                    el.style.transform = 'scale(1.1)';
+                }
             });
-            document.querySelectorAll('.callout-group.winner-hidden').forEach(el => {
+            document.querySelectorAll(`.callout-group[data-rank="${rankToReveal}"]`).forEach(el => {
                 el.classList.remove('winner-hidden');
                 el.classList.add('visible');
             });
-            const b = document.getElementById('tvWinnerBanner');
-            if (b) {
-                b.classList.remove('opacity-0', 'translate-y-3');
+
+            if (rankToReveal === 1) {
+                revealedChartIds.add(catId);
+                const b = document.getElementById('tvWinnerBanner');
+                if (b) b.classList.remove('opacity-0', 'translate-y-3');
+                playSound('fanfare');
+                fireConfetti('burst');
+            } else {
+                playSound('countdown');
             }
-            playSound('fanfare');
-            fireConfetti('burst');
+            return true;
         }
 
-        function animatePieSVG(hideWinner = false) {
-            if (!hideWinner) playSound('drumroll');
+        function animatePieSVG(hasHidden = false) {
+            if (!hasHidden) playSound('drumroll');
             document.querySelectorAll('.callout-group').forEach((g, i) => {
-                if (hideWinner && g.dataset.winner === 'true') return;
+                if (g.classList.contains('winner-hidden')) return;
                 setTimeout(() => g.classList.add('visible'), 160 + i * 110);
             });
-            if (hideWinner) return;
+            if (hasHidden) return;
             setTimeout(() => {
                 document.querySelectorAll('.pie-slice[data-winner="true"]').forEach(el => {
                     el.style.transform = 'scale(1.1)';
@@ -2729,6 +2761,7 @@
                 onConfirm: () => {
                     currentSlide = 0;
                     revealedChartIds.clear();
+                    chartSuspenseRem.clear();
                     renderTVStage();
                     showToast("Gala reiniciada al inicio");
                 }
@@ -2739,8 +2772,8 @@
             const sl = slides[currentSlide];
             if (sl && sl.type === 'cat-chart') {
                 const cat = galaConfig.categories[sl.catIdx];
-                if (cat && cat.suspense && !revealedChartIds.has(cat.id)) {
-                    revealSuspenseWinner(cat.id);
+                if (cat && !revealedChartIds.has(cat.id) && (chartSuspenseRem.get(cat.id) || 0) > 0) {
+                    revealNextSuspenseRank(cat.id);
                     return;
                 }
             }
@@ -3374,11 +3407,14 @@
                         </select>
                     </div>
                 </div>
-                <div class="flex items-center justify-end pt-0.5">
-                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-200/90 cursor-pointer select-none">
-                        <input type="checkbox" data-cat-idx="${i}" data-cat-field="suspense" ${c.suspense ? 'checked' : ''} class="w-4 h-4 accent-amber-400 cursor-pointer" />
-                        🥁 Suspense 3-2-1 antes de revelar ganador
-                    </label>
+                <div class="flex items-center justify-end gap-2 pt-0.5">
+                    <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">🥁 Suspense:</span>
+                    <select data-cat-idx="${i}" data-cat-field="suspenseTop" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
+                        <option value="0" ${getCatSuspenseTop(c) === 0 ? 'selected' : ''}>Sin suspense</option>
+                        <option value="1" ${getCatSuspenseTop(c) === 1 ? 'selected' : ''}>Ocultar 1º</option>
+                        <option value="2" ${getCatSuspenseTop(c) === 2 ? 'selected' : ''}>Ocultar 1º y 2º</option>
+                        <option value="3" ${getCatSuspenseTop(c) === 3 ? 'selected' : ''}>Ocultar 1º, 2º y 3º</option>
+                    </select>
                 </div>
             </div>
             `;
