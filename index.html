@@ -667,8 +667,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.60';
-        const APP_UPDATED_AT = '23/12/2026 17:01';
+        const APP_VERSION = 'v1.61';
+        const APP_UPDATED_AT = '23/12/2026 17:17';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -1762,7 +1762,7 @@
             };
         }
         function computeKahootStandings() {
-            const kahootCats = galaConfig.categories.filter(isKahootCat);
+            const kahootCats = galaConfig.categories.filter(c => Boolean(c.sectionId) && isKahootCat(c));
             const pts = {}, correct = {};
             galaConfig.friends.forEach(f => { pts[f] = 0; correct[f] = 0; });
             kahootCats.forEach(cat => {
@@ -3941,7 +3941,7 @@
                     </div>` : ''}
 
                     <div class="podium-details w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        ${galaConfig.categories.filter(c => !isKahootCat(c) && !isTextCat(c)).map(cat => {
+                        ${galaConfig.categories.filter(c => Boolean(c.sectionId) && !isKahootCat(c) && !isTextCat(c)).map(cat => {
                             const w = getCategoryWinner(cat);
                             return `
                                 <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
@@ -3958,7 +3958,7 @@
         function renderFinaleKahootPodium() {
             const kst = computeKahootStandings();
             const p1 = kst[0], p2 = kst[1], p3 = kst[2];
-            const kahootCats = galaConfig.categories.filter(isKahootCat);
+            const kahootCats = galaConfig.categories.filter(c => Boolean(c.sectionId) && isKahootCat(c));
             const streaks = [10, 24, 40, 60, 76, 90];
             return `
                 <div class="stage-props">
@@ -4038,7 +4038,7 @@
             const wonByPerson = {};
             galaConfig.friends.forEach(f => wonByPerson[f] = []);
             galaConfig.categories.forEach(cat => {
-                if (isKahootCat(cat) || isTextCat(cat)) return;
+                if (!cat.sectionId || isKahootCat(cat) || isTextCat(cat)) return;
                 const w = getCategoryWinner(cat);
                 if (w.total > 0) {
                     w.all.forEach(n => {
