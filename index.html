@@ -792,6 +792,7 @@
         let kahootReadTimeout = null;
         let kahootReadInterval = null;
         let lastKahootMeta = {}; // catId -> { startedAt, durationSec }
+        let mediaShowcaseIdx = new Map(); // catId -> current item index being shown
         let revealedChartIds = new Set();
         let chartSuspenseRem = new Map();
         let seenReactionIds = new Set();
@@ -820,7 +821,7 @@
         const LIVE_HEARTBEAT_MS = 60000;
         const LIVE_CLAIM_TTL_MS = 180000;
         let liveHeartbeatInterval = null;
-        let voteState = { voterName: '', step: 0, answers: {}, justifications: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+        let voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
 
         // Estado Editor & Fotomatón
         let editorDraft = null;
@@ -1571,6 +1572,25 @@
         function isKahootCat(cat) {
             return Boolean(cat && cat.type === 'kahoot');
         }
+        function isPhotoCat(cat) {
+            return Boolean(cat && cat.type === 'photo');
+        }
+        function isAudioCat(cat) {
+            return Boolean(cat && cat.type === 'audio');
+        }
+        function isMediaCat(cat) {
+            return isPhotoCat(cat) || isAudioCat(cat);
+        }
+        function isTextCat(cat) {
+            return Boolean(cat && cat.type === 'text');
+        }
+        function getPreviaCategories() {
+            return (galaConfig.categories || []).filter(c => {
+                if (isKahootCat(c)) return false;
+                if (isMediaCat(c) || isTextCat(c)) return true;
+                return (c.mode || 'previa') === 'previa';
+            });
+        }
         function getKahootOptions(cat) {
             if (!cat) return ['Opción 1', 'Opción 2'];
             if (cat.kahootFormat === 'tf') return ['Verdadero', 'Falso'];
@@ -1647,7 +1667,7 @@
             };
         }
         function getSectionWinner(sectionId) {
-            const secCats = galaConfig.categories.filter(c => !isKahootCat(c) && (c.sectionId || getCatSection(c)) === sectionId);
+            const secCats = galaConfig.categories.filter(c => !isKahootCat(c) && !isTextCat(c) && (c.sectionId || getCatSection(c)) === sectionId);
             const wins = {}, votes = {};
             galaConfig.friends.forEach(f => { wins[f] = 0; votes[f] = 0; });
             let totalPlayed = 0;
@@ -1699,7 +1719,7 @@
             galaConfig.friends.forEach(f => { wins[f] = 0; totalVotes[f] = 0; sectionWins[f] = 0; });
             for (let i = 0; i <= upToIdx; i++) {
                 const cat = galaConfig.categories[i];
-                if (!cat || isKahootCat(cat)) continue;
+                if (!cat || isKahootCat(cat) || isTextCat(cat)) continue;
                 const w = getCategoryWinner(cat);
                 galaConfig.friends.forEach(f => totalVotes[f] += (w.counts[f] || 0));
                 if (w.total > 0) {
@@ -1916,7 +1936,7 @@
             if (mode === 'tv' && !requireAdmin('tv')) return;
             if (mode !== 'tv') stopBgMusic();
             if (mode !== currentMode && (mode === 'previa' || mode === 'vivo' || mode === 'votar')) {
-                voteState = { voterName: '', step: 0, answers: {}, justifications: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+                voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
             }
             currentMode = mode;
             try {
@@ -2030,9 +2050,13 @@
             const doc = getVoterDoc(name);
             if (!doc) return false;
             if (doc.previaCompleted) return true;
-            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
-            if (previaCats.length > 0 && doc.answers) {
-                return previaCats.every(c => Boolean(doc.answers[c.id]));
+            const previaCats = getPreviaCategories();
+            if (previaCats.length > 0) {
+                return previaCats.every(c => {
+                    if (isMediaCat(c)) return Boolean(doc.mediaSubmissions && doc.mediaSubmissions[c.id] && doc.mediaSubmissions[c.id].dataUrl);
+                    if (isTextCat(c)) return Boolean(doc.textAnswers && String(doc.textAnswers[c.id] || '').trim());
+                    return Boolean(doc.answers && doc.answers[c.id]);
+                });
             }
             return false;
         }
@@ -2079,7 +2103,7 @@
             if (name) {
                 await saveVoterDoc(name, {}, { liveClaimSessionId: null, liveClaimedAt: null, liveLastSeen: null });
             }
-            voteState = { voterName: '', step: 0, answers: {}, justifications: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
+            voteState = { voterName: '', step: 0, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
             renderApp();
             showToast(`🔓 ${name || 'Participante'} liberado`);
         }
@@ -2090,7 +2114,7 @@
         }
 
         function renderVoterView() {
-            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
+            const previaCats = getPreviaCategories();
             const totalSteps = previaCats.length + 2; // 0: nombre, 1..N: previas, N+1: sala de espera / en vivo
             const pct = Math.min(100, Math.round((voteState.step / Math.max(1, totalSteps - 1)) * 100));
             const activeLiveCat = liveState.activeCatId
@@ -2278,8 +2302,77 @@
                 `;
             } else if (voteState.step >= 1 && voteState.step <= previaCats.length) {
                 const cat = previaCats[voteState.step - 1];
-                const currentPick = voteState.answers[cat.id];
                 const isLast = voteState.step === previaCats.length;
+
+                if (isPhotoCat(cat) || isAudioCat(cat)) {
+                    const isPhoto = isPhotoCat(cat);
+                    const sub = (voteState.mediaSubmissions && voteState.mediaSubmissions[cat.id]) || { dataUrl: '', caption: '' };
+                    const canContinue = Boolean(sub.dataUrl);
+                    bodyHTML = `
+                        <div class="space-y-5 ${catAnimClass(cat)}">
+                            <div class="text-center">
+                                <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
+                                    <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
+                                        Previa ${voteState.step} de ${previaCats.length}
+                                    </span>
+                                    <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
+                                        ${isPhoto ? '📸 Subir Foto' : '🎙️ Subir Audio'}
+                                    </span>
+                                </div>
+                                <div class="flex justify-center mb-2">${catIconHTML(cat, 64)}</div>
+                                <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                                <p class="text-sm text-slate-300 mt-1">${esc(cat.subtitle || '')}</p>
+                            </div>
+                            <div class="glass rounded-3xl p-5 space-y-4 text-center border border-amber-400/30">
+                                ${sub.dataUrl ? (isPhoto
+                                    ? `<img src="${sub.dataUrl}" alt="Vista previa" class="max-h-64 mx-auto rounded-2xl border border-white/20 shadow-xl object-contain" />`
+                                    : `<audio controls src="${sub.dataUrl}" class="w-full"></audio>`
+                                ) : `<div class="py-8 text-slate-400 text-sm">${isPhoto ? '📸 Sube una foto desde tu móvil' : '🎙️ Sube un audio corto desde tu móvil (máx. ~450 KB)'}</div>`}
+                                <label class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm cursor-pointer">
+                                    ${isPhoto ? '📁 Elegir foto' : '📁 Elegir audio'}
+                                    <input type="file" accept="${isPhoto ? 'image/*' : 'audio/*'}" data-voter-media-cat="${esc(cat.id)}" data-voter-media-type="${isPhoto ? 'photo' : 'audio'}" class="hidden" />
+                                </label>
+                                <input type="text" data-voter-media-caption="${esc(cat.id)}" value="${esc(sub.caption || '')}" placeholder="${isPhoto ? 'Pie de foto (opcional)...' : 'Pie de audio / título (opcional)...'}" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                            </div>
+                            <div class="flex gap-3 pt-2">
+                                <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                                <button type="button" id="btnPreviaNext" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!canContinue ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                                    ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else if (isTextCat(cat)) {
+                    const txtVal = (voteState.textAnswers && voteState.textAnswers[cat.id]) || '';
+                    const canContinue = txtVal.trim().length > 0;
+                    bodyHTML = `
+                        <div class="space-y-5 ${catAnimClass(cat)}">
+                            <div class="text-center">
+                                <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
+                                    <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
+                                        Previa ${voteState.step} de ${previaCats.length}
+                                    </span>
+                                    <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold uppercase tracking-wider">
+                                        📝 Texto libre
+                                    </span>
+                                </div>
+                                <div class="flex justify-center mb-2">${catIconHTML(cat, 64)}</div>
+                                <h2 class="font-gala text-2xl sm:text-3xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                                <p class="text-sm text-slate-300 mt-1">${esc(cat.subtitle || '')}</p>
+                            </div>
+                            <div class="glass rounded-3xl p-4 border border-emerald-400/30">
+                                <textarea data-voter-text-cat="${esc(cat.id)}" rows="5" placeholder="Escribe aquí libremente lo que quieras..." class="w-full px-4 py-3 rounded-2xl bg-black/40 border border-white/15 text-base text-white focus:outline-none focus:border-amber-400 resize-none">${esc(txtVal)}</textarea>
+                            </div>
+                            <div class="flex gap-3 pt-2">
+                                <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                                <button type="button" id="btnPreviaNext" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!canContinue ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
+                                    ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                const currentPick = voteState.answers[cat.id];
                 const jMode = getCatJustificationMode(cat);
                 const curJ = (voteState.justifications && voteState.justifications[cat.id]) || { text: '', anonymous: false };
                 const canContinue = Boolean(currentPick) && (jMode !== 'required' || curJ.text.trim().length > 0);
@@ -2335,6 +2428,7 @@
                         </div>
                     </div>
                 `;
+                }
             } else if (currentMode === 'previa') {
                 bodyHTML = `
                     <div class="text-center space-y-6 py-8 animate-in">
@@ -2495,8 +2589,18 @@
                     cleanedJust[cid] = { text: String(j.text).trim(), anonymous: Boolean(j.anonymous) };
                 }
             });
-            await saveVoterDoc(voteState.voterName, voteState.answers, { previaCompleted: true, justifications: cleanedJust });
-            const previaCats = galaConfig.categories.filter(c => (c.mode || 'previa') === 'previa');
+            const cleanedMedia = { ...(existing?.mediaSubmissions || {}), ...(voteState.mediaSubmissions || {}) };
+            const cleanedText = { ...(existing?.textAnswers || {}) };
+            Object.entries(voteState.textAnswers || {}).forEach(([cid, t]) => {
+                if (String(t || '').trim()) cleanedText[cid] = String(t).trim();
+            });
+            await saveVoterDoc(voteState.voterName, voteState.answers, {
+                previaCompleted: true,
+                justifications: cleanedJust,
+                mediaSubmissions: cleanedMedia,
+                textAnswers: cleanedText
+            });
+            const previaCats = getPreviaCategories();
             voteState.step = previaCats.length + 1;
             renderApp();
             fireConfetti('burst');
@@ -2544,7 +2648,11 @@
             slides = [{ type: 'intro' }];
             let lastSectionId = null;
             const sectionOrder = [];
-            galaConfig.categories.forEach((cat, catIdx) => {
+            const mainCats = galaConfig.categories
+                .map((cat, catIdx) => ({ cat, catIdx }))
+                .filter(({ cat }) => !isTextCat(cat));
+
+            mainCats.forEach(({ cat, catIdx }, pos) => {
                 const secId = cat.sectionId || getCatSection(cat);
                 const secName = getCatSection(cat);
                 if (secId !== lastSectionId) {
@@ -2556,6 +2664,11 @@
                     slides.push({ type: 'kahoot-lobby', catIdx });
                     slides.push({ type: 'kahoot-play', catIdx });
                     slides.push({ type: 'kahoot-results', catIdx });
+                } else if (isMediaCat(cat)) {
+                    slides.push({ type: 'media-showcase', catIdx });
+                    slides.push({ type: 'cat-intro', catIdx });
+                    slides.push({ type: 'cat-chart', catIdx });
+                    slides.push({ type: 'leaderboard', catIdx });
                 } else {
                     slides.push({ type: 'cat-intro', catIdx });
                     slides.push({ type: 'cat-chart', catIdx });
@@ -2564,8 +2677,8 @@
                     }
                     slides.push({ type: 'leaderboard', catIdx });
                 }
-                const nextCat = galaConfig.categories[catIdx + 1];
-                const isLastInSec = !nextCat || (nextCat.sectionId || getCatSection(nextCat)) !== secId;
+                const nextEntry = mainCats[pos + 1];
+                const isLastInSec = !nextEntry || (nextEntry.cat.sectionId || getCatSection(nextEntry.cat)) !== secId;
                 if (isLastInSec) {
                     slides.push({ type: 'section-winner', sectionId: secId, sectionName: secName, sectionIdx: sectionOrder.length });
                 }
@@ -2573,11 +2686,27 @@
             slides.forEach(s => {
                 if (s.type === 'section-intro' || s.type === 'section-winner') s.totalSections = sectionOrder.length;
             });
+
+            // Preguntas de texto libre ANTES de los podios
+            galaConfig.categories.forEach((cat, catIdx) => {
+                if (isTextCat(cat) && cat.textPlacement !== 'after-podium') {
+                    slides.push({ type: 'text-showcase', catIdx });
+                }
+            });
+
             slides.push({ type: 'finale' });
             if (galaConfig.categories.some(isKahootCat)) {
                 slides.push({ type: 'finale-kahoot-podium' });
             }
             slides.push({ type: 'finale-standings' });
+
+            // Preguntas de texto libre DESPUÉS de los podios
+            galaConfig.categories.forEach((cat, catIdx) => {
+                if (isTextCat(cat) && cat.textPlacement === 'after-podium') {
+                    slides.push({ type: 'text-showcase', catIdx });
+                }
+            });
+
             if (currentSlide >= slides.length) currentSlide = 0;
         }
 
@@ -2725,6 +2854,12 @@
                         </div>
                     </div>
                 `;
+            } else if (slide.type === 'media-showcase') {
+                stopKahootReadPhase();
+                stage.innerHTML = renderMediaShowcaseView(slide.catIdx);
+            } else if (slide.type === 'text-showcase') {
+                stopKahootReadPhase();
+                stage.innerHTML = renderTextShowcaseView(slide.catIdx);
             } else if (slide.type === 'kahoot-lobby') {
                 stopKahootReadPhase();
                 stage.innerHTML = renderKahootLobbyView(slide.catIdx);
@@ -2741,7 +2876,7 @@
                 const secCats = galaConfig.categories.filter(c => (c.sectionId || getCatSection(c)) === secId);
                 const posInSec = Math.max(1, secCats.findIndex(c => c.id === cat.id) + 1);
                 const totalInSec = Math.max(1, secCats.length);
-                const isLiveCat = (cat.mode || 'previa') === 'vivo';
+                const isLiveCat = isMediaCat(cat) || (cat.mode || 'previa') === 'vivo';
                 const isThisOpen = liveState.activeCatId === cat.id;
                 const votedCount = getCategoryVotersCount(cat.id);
                 const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
@@ -3057,6 +3192,99 @@
                     fireConfetti('burst');
                 }
             }, 850);
+        }
+
+        function getMediaSubmissionsForCat(cat) {
+            if (!cat) return [];
+            return allVotes
+                .filter(v => v.mediaSubmissions && v.mediaSubmissions[cat.id] && v.mediaSubmissions[cat.id].dataUrl)
+                .map(v => ({
+                    voterName: v.voterName,
+                    dataUrl: v.mediaSubmissions[cat.id].dataUrl,
+                    caption: v.mediaSubmissions[cat.id].caption || ''
+                }));
+        }
+
+        function renderMediaShowcaseView(catIdx) {
+            const cat = galaConfig.categories[catIdx];
+            const isPhoto = isPhotoCat(cat);
+            const items = getMediaSubmissionsForCat(cat);
+            const idx = Math.min(mediaShowcaseIdx.get(cat.id) || 0, Math.max(0, items.length - 1));
+            const cur = items[idx];
+
+            return `
+                <div class="w-full h-full max-w-[94vw] xl:max-w-6xl flex flex-col items-center justify-between py-3 min-h-0 gap-4 animate-in px-2">
+                    <div class="text-center shrink-0">
+                        <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-widest mb-1">
+                            ${isPhoto ? '📸 Presentación de Fotos' : '🎙️ Presentación de Audios'} ${items.length > 0 ? `· ${idx + 1} / ${items.length}` : ''}
+                        </span>
+                        <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                    </div>
+                    ${cur ? `
+                        <div class="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-4">
+                            <div class="flex items-center gap-3 px-4 py-2 rounded-full glass">
+                                ${avatarHTML(cur.voterName, 40, getFriendColor(cur.voterName).main)}
+                                <span class="font-gala text-xl sm:text-2xl font-bold text-white">${esc(cur.voterName)}</span>
+                            </div>
+                            ${isPhoto
+                                ? `<div class="flex-1 min-h-0 flex items-center justify-center w-full"><img src="${cur.dataUrl}" alt="${esc(cur.voterName)}" class="max-h-[54vh] max-w-full rounded-3xl border-2 border-amber-400/40 shadow-2xl object-contain" /></div>`
+                                : `<div class="glass-gold rounded-3xl p-8 w-full max-w-xl flex flex-col items-center gap-4">
+                                     <div class="text-6xl animate-float">🎙️</div>
+                                     <audio controls autoplay src="${cur.dataUrl}" class="w-full"></audio>
+                                   </div>`
+                            }
+                            ${cur.caption ? `<p class="glass px-6 py-3 rounded-2xl text-base sm:text-xl text-amber-100 italic max-w-3xl text-center break-words">“${esc(cur.caption)}”</p>` : ''}
+                        </div>
+                    ` : `
+                        <div class="glass rounded-3xl p-10 text-center text-slate-400 text-base">
+                            Nadie subió ${isPhoto ? 'una foto' : 'un audio'} en la previa para esta pregunta. Pulsa <strong>Siguiente</strong> para continuar.
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+
+        function renderTextShowcaseView(catIdx) {
+            const cat = galaConfig.categories[catIdx];
+            if (!cat) return '';
+            const items = allVotes
+                .filter(v => v.textAnswers && String(v.textAnswers[cat.id] || '').trim())
+                .map(v => ({ voterName: v.voterName, text: String(v.textAnswers[cat.id]).trim() }));
+            const isOdd = items.length % 2 === 1;
+            if (isOdd && items.length > 1) {
+                let longestIdx = 0;
+                for (let i = 1; i < items.length; i++) {
+                    if (items[i].text.length > items[longestIdx].text.length) longestIdx = i;
+                }
+                const [longest] = items.splice(longestIdx, 1);
+                items.push(longest);
+            }
+            return `
+                <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
+                    <div class="text-center shrink-0">
+                        <p class="text-xs uppercase tracking-widest text-emerald-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} 📝 Mensajes y textos libres (${items.length})</p>
+                        <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                    </div>
+                    <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+                        ${items.length > 0 ? `
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                                ${items.map((it, idx) => {
+                                    const fullWidth = isOdd && idx === items.length - 1;
+                                    return `
+                                        <div class="glass rounded-3xl p-5 space-y-3 border border-emerald-400/25 flex flex-col justify-between h-full min-w-0 ${fullWidth ? 'md:col-span-2' : ''}">
+                                            <div class="flex items-center gap-2.5">
+                                                ${avatarHTML(it.voterName, 40, getFriendColor(it.voterName).main)}
+                                                <span class="font-bold text-base text-amber-200 truncate">${esc(it.voterName)}</span>
+                                            </div>
+                                            <p class="text-base sm:text-lg text-slate-100 leading-relaxed break-words whitespace-pre-wrap flex-1">“${esc(it.text)}”</p>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        ` : `<div class="glass rounded-3xl p-10 text-center text-slate-400 text-base">Nadie escribió en esta pregunta.</div>`}
+                    </div>
+                </div>
+            `;
         }
 
         function renderKahootLobbyView(catIdx) {
@@ -3432,7 +3660,7 @@
                     </div>` : ''}
 
                     <div class="podium-details w-full glass rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        ${galaConfig.categories.filter(c => !isKahootCat(c)).map(cat => {
+                        ${galaConfig.categories.filter(c => !isKahootCat(c) && !isTextCat(c)).map(cat => {
                             const w = getCategoryWinner(cat);
                             return `
                                 <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
@@ -3523,7 +3751,7 @@
             const wonByPerson = {};
             galaConfig.friends.forEach(f => wonByPerson[f] = []);
             galaConfig.categories.forEach(cat => {
-                if (isKahootCat(cat)) return;
+                if (isKahootCat(cat) || isTextCat(cat)) return;
                 const w = getCategoryWinner(cat);
                 if (w.total > 0) {
                     w.all.forEach(n => {
@@ -3603,6 +3831,16 @@
         function tvNext() {
             startBgMusic();
             const sl = slides[currentSlide];
+            if (sl && sl.type === 'media-showcase') {
+                const cat = galaConfig.categories[sl.catIdx];
+                const items = getMediaSubmissionsForCat(cat);
+                const curIdx = mediaShowcaseIdx.get(cat.id) || 0;
+                if (curIdx + 1 < items.length) {
+                    mediaShowcaseIdx.set(cat.id, curIdx + 1);
+                    renderTVStage();
+                    return;
+                }
+            }
             if (sl && sl.type === 'cat-chart') {
                 const cat = galaConfig.categories[sl.catIdx];
                 if (cat && !revealedChartIds.has(cat.id) && (chartSuspenseRem.get(cat.id) || 0) > 0) {
@@ -4206,6 +4444,31 @@
             renderEdSections();
             renderEdCats();
         }
+        function moveCategoryToPosition(idx, targetPos1Based) {
+            if (!editorDraft || !editorDraft.categories[idx]) return;
+            const targetSecId = editorDraft.categories[idx].sectionId || '';
+            const sameSecIndices = [];
+            editorDraft.categories.forEach((c, i) => {
+                if ((c.sectionId || '') === targetSecId) sameSecIndices.push(i);
+            });
+            const curPos = sameSecIndices.indexOf(idx);
+            if (curPos === -1) return;
+            const clamped = Math.max(0, Math.min(sameSecIndices.length - 1, Number(targetPos1Based) - 1));
+            if (clamped === curPos) return;
+            const [item] = editorDraft.categories.splice(idx, 1);
+            // Recalcular índices en la misma sección tras extraer el elemento
+            const afterIndices = [];
+            editorDraft.categories.forEach((c, i) => {
+                if ((c.sectionId || '') === targetSecId) afterIndices.push(i);
+            });
+            if (clamped >= afterIndices.length) {
+                const lastIdx = afterIndices.length ? afterIndices[afterIndices.length - 1] + 1 : editorDraft.categories.length;
+                editorDraft.categories.splice(lastIdx, 0, item);
+            } else {
+                editorDraft.categories.splice(afterIndices[clamped], 0, item);
+            }
+            renderEdCats();
+        }
         function moveCategoryInSection(idx, dir) {
             if (!editorDraft || !editorDraft.categories[idx]) return;
             const targetSecId = editorDraft.categories[idx].sectionId || '';
@@ -4234,14 +4497,18 @@
             const secOpts = `${!c.sectionId ? `<option value="" selected>— Sin sección (elige una) —</option>` : ''}` + editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
 
             const isKahoot = isKahootCat(c);
+            const isMedia = isMediaCat(c);
+            const isText = isTextCat(c);
+            const curType = isKahoot ? 'kahoot' : (isPhotoCat(c) ? 'photo' : (isAudioCat(c) ? 'audio' : (isText ? 'text' : 'normal')));
             const kFormat = c.kahootFormat === 'tf' ? 'tf' : 'quiz';
             const kOpts = getKahootOptions(c);
             const kCorrect = Math.max(0, Math.min(kOpts.length - 1, Number(c.correctIndex) || 0));
             const kTime = getKahootTime(c);
 
             return `
-            <div class="p-3.5 rounded-2xl bg-black/25 border ${isKahoot ? 'border-violet-400/40' : 'border-white/10'} space-y-2.5">
-                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div class="p-3.5 rounded-2xl bg-black/25 border ${isKahoot ? 'border-violet-400/40' : (isMedia ? 'border-sky-400/35' : (isText ? 'border-emerald-400/35' : 'border-white/10'))} space-y-2.5">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                    <input type="number" min="1" max="${totalInSec}" value="${posInSec + 1}" data-cat-pos-idx="${i}" title="Posición en la sección (escribe un número)" class="w-11 px-1.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-extrabold text-amber-200 text-center shrink-0" />
                     <div class="w-10 h-10 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
                         ${catIconHTML(c, 36)}
                     </div>
@@ -4249,24 +4516,29 @@
                         ${iconOpts}
                     </select>
                     <label title="Subir imagen personalizada" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1">
-                        🖼️ Imagen
+                        🖼️
                         <input type="file" accept="image/*" data-cat-img-idx="${i}" class="hidden" />
                     </label>
                     ${c.iconImage ? `<button type="button" data-action="clear-cat-img" data-idx="${i}" title="Quitar imagen" class="px-2 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>` : ''}
-                    <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título (${esc(getItemLabel(false, editorDraft).toLowerCase())})" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
-                    <select data-cat-idx="${i}" data-cat-field="type" class="px-3 py-2 rounded-xl bg-black/60 border border-violet-400/35 text-xs font-bold text-violet-200 cursor-pointer">
-                        <option value="normal" ${!isKahoot ? 'selected' : ''}>🏆 Normal</option>
-                        <option value="kahoot" ${isKahoot ? 'selected' : ''}>⚡ Kahoot</option>
+                    <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título (${esc(getItemLabel(false, editorDraft).toLowerCase())})" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
+                    <select data-cat-idx="${i}" data-cat-field="type" class="px-2.5 py-2 rounded-xl bg-black/60 border border-violet-400/35 text-xs font-bold text-violet-200 cursor-pointer">
+                        <option value="normal" ${curType === 'normal' ? 'selected' : ''}>🏆 Normal</option>
+                        <option value="kahoot" ${curType === 'kahoot' ? 'selected' : ''}>⚡ Kahoot</option>
+                        <option value="photo" ${curType === 'photo' ? 'selected' : ''}>📸 Foto</option>
+                        <option value="audio" ${curType === 'audio' ? 'selected' : ''}>🎙️ Audio</option>
+                        <option value="text" ${curType === 'text' ? 'selected' : ''}>📝 Texto libre</option>
                     </select>
-                    ${!isKahoot ? `
-                        <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
+                    ${curType === 'normal' ? `
+                        <select data-cat-idx="${i}" data-cat-field="mode" class="px-2.5 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
                             <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
                             <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
                         </select>
                     ` : ''}
-                    <button type="button" data-action="cat-up" data-idx="${i}" ${posInSec === 0 ? 'disabled' : ''} title="Subir orden" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↑</button>
-                    <button type="button" data-action="cat-down" data-idx="${i}" ${posInSec >= totalInSec - 1 ? 'disabled' : ''} title="Bajar orden" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↓</button>
-                    <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
+                    <button type="button" data-action="cat-top" data-idx="${i}" ${posInSec === 0 ? 'disabled' : ''} title="Mover al principio" class="px-2 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">⤒</button>
+                    <button type="button" data-action="cat-up" data-idx="${i}" ${posInSec === 0 ? 'disabled' : ''} title="Subir" class="px-2 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↑</button>
+                    <button type="button" data-action="cat-down" data-idx="${i}" ${posInSec >= totalInSec - 1 ? 'disabled' : ''} title="Bajar" class="px-2 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↓</button>
+                    <button type="button" data-action="cat-bottom" data-idx="${i}" ${posInSec >= totalInSec - 1 ? 'disabled' : ''} title="Mover al final" class="px-2 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">⤓</button>
+                    <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
                 </div>
                 <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -4276,7 +4548,15 @@
                             ${secOpts}
                         </select>
                     </div>
-                    ${!isKahoot ? `
+                    ${isText ? `
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">Mostrar al final:</span>
+                            <select data-cat-idx="${i}" data-cat-field="textPlacement" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
+                                <option value="before-podium" ${c.textPlacement !== 'after-podium' ? 'selected' : ''}>Antes de los podios</option>
+                                <option value="after-podium" ${c.textPlacement === 'after-podium' ? 'selected' : ''}>Después de los podios</option>
+                            </select>
+                        </div>
+                    ` : (!isKahoot ? `
                         <div class="flex items-center gap-2">
                             <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
                             <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
@@ -4294,7 +4574,7 @@
                             <input type="number" min="5" max="120" data-cat-idx="${i}" data-cat-field="kahootTime" value="${kTime}" class="w-16 px-2 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs font-bold text-amber-200 text-center" title="Segundos para responder" />
                             <span class="text-[11px] text-slate-400">s</span>
                         </div>
-                    `}
+                    `)}
                 </div>
                 ${isKahoot ? `
                     <div class="p-3 rounded-xl bg-violet-500/10 border border-violet-400/25 space-y-2">
@@ -4927,8 +5207,10 @@
                 else if (a === 'ask-release-live') askReleaseLiveClaim();
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
                 else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
+                else if (a === 'cat-top') moveCategoryToPosition(Number(btn.dataset.idx), 1);
                 else if (a === 'cat-up') moveCategoryInSection(Number(btn.dataset.idx), -1);
                 else if (a === 'cat-down') moveCategoryInSection(Number(btn.dataset.idx), 1);
+                else if (a === 'cat-bottom') moveCategoryToPosition(Number(btn.dataset.idx), 9999);
                 else if (a === 'friend-up') moveFriend(Number(btn.dataset.idx), -1);
                 else if (a === 'friend-down') moveFriend(Number(btn.dataset.idx), 1);
                 else if (a === 'del-friend') deleteFriend(Number(btn.dataset.idx));
@@ -5010,6 +5292,21 @@
                     }
                     return;
                 }
+                if (t && t.dataset && t.dataset.voterMediaCaption) {
+                    const cid = t.dataset.voterMediaCaption;
+                    if (!voteState.mediaSubmissions) voteState.mediaSubmissions = {};
+                    const cur = voteState.mediaSubmissions[cid] || { dataUrl: '', caption: '' };
+                    voteState.mediaSubmissions[cid] = { ...cur, caption: t.value };
+                    return;
+                }
+                if (t && t.dataset && t.dataset.voterTextCat) {
+                    const cid = t.dataset.voterTextCat;
+                    if (!voteState.textAnswers) voteState.textAnswers = {};
+                    voteState.textAnswers[cid] = t.value;
+                    const btn = document.getElementById('btnPreviaNext');
+                    if (btn) btn.disabled = !t.value.trim();
+                    return;
+                }
                 if (t && t.dataset && t.dataset.kahootOptCat !== undefined && editorDraft) {
                     const cIdx = Number(t.dataset.kahootOptCat);
                     const oIdx = Number(t.dataset.kahootOptIdx);
@@ -5053,11 +5350,72 @@
                     renderEdCats();
                     return;
                 }
+                if (t && t.dataset && t.dataset.catPosIdx !== undefined && editorDraft) {
+                    moveCategoryToPosition(Number(t.dataset.catPosIdx), Number(t.value));
+                    return;
+                }
+                if (t && t.dataset && t.dataset.voterMediaCat) {
+                    const cid = t.dataset.voterMediaCat;
+                    const mType = t.dataset.voterMediaType;
+                    const file = t.files && t.files[0];
+                    if (!file) return;
+                    if (!voteState.mediaSubmissions) voteState.mediaSubmissions = {};
+                    const cur = voteState.mediaSubmissions[cid] || { dataUrl: '', caption: '' };
+                    if (mType === 'photo') {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                            const img = new Image();
+                            img.onload = () => {
+                                const maxSide = 640;
+                                const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+                                const canvas = document.createElement('canvas');
+                                canvas.width = Math.round(img.width * scale);
+                                canvas.height = Math.round(img.height * scale);
+                                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                                voteState.mediaSubmissions[cid] = { ...cur, dataUrl: canvas.toDataURL('image/jpeg', 0.76) };
+                                renderApp();
+                                showToast("📸 Foto cargada");
+                            };
+                            img.src = reader.result;
+                        };
+                        reader.readAsDataURL(file);
+                    } else {
+                        if (file.size > 460 * 1024) {
+                            showToast("El audio supera 450 KB. Prueba con un audio más corto.");
+                            t.value = '';
+                            return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                            voteState.mediaSubmissions[cid] = { ...cur, dataUrl: reader.result };
+                            renderApp();
+                            showToast("🎙️ Audio cargado");
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                    t.value = '';
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catImgIdx !== undefined) {
                     const idx = Number(t.dataset.catImgIdx);
                     const file = t.files && t.files[0];
                     if (file) handleCatIconUpload(file, idx);
                     t.value = '';
+                    return;
+                }
+                if (t && t.dataset && t.dataset.voterMediaCaption) {
+                    const cid = t.dataset.voterMediaCaption;
+                    if (!voteState.mediaSubmissions) voteState.mediaSubmissions = {};
+                    const cur = voteState.mediaSubmissions[cid] || { dataUrl: '', caption: '' };
+                    voteState.mediaSubmissions[cid] = { ...cur, caption: t.value };
+                    return;
+                }
+                if (t && t.dataset && t.dataset.voterTextCat) {
+                    const cid = t.dataset.voterTextCat;
+                    if (!voteState.textAnswers) voteState.textAnswers = {};
+                    voteState.textAnswers[cid] = t.value;
+                    const btn = document.getElementById('btnPreviaNext');
+                    if (btn) btn.disabled = !t.value.trim();
                     return;
                 }
                 if (t && t.dataset && t.dataset.kahootOptCat !== undefined && editorDraft) {
