@@ -901,7 +901,7 @@
             const parts = String(name || '?').trim().split(/\s+/);
             return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
         }
-        function ensureSections(cfg) {
+        function ensureSections(cfg, keepUnassigned = false) {
             if (!cfg) return;
             if (!Array.isArray(cfg.sections)) cfg.sections = [];
             if (!Array.isArray(cfg.categories)) cfg.categories = [];
@@ -928,6 +928,10 @@
             const fallbackSec = cfg.sections[0];
 
             cfg.categories.forEach(c => {
+                if (keepUnassigned && c.sectionId === '') {
+                    c.section = '';
+                    return;
+                }
                 if (!c.sectionId || !validIds.has(c.sectionId)) {
                     const byName = nameToId.get(String(c.section || '').trim());
                     c.sectionId = byName || fallbackSec.id;
@@ -4062,25 +4066,43 @@
                 }
             });
         }
-        function addCategoryInSection(sectionId) {
+        function addCategoryInSection(sectionId = '') {
             if (!editorDraft) return;
-            ensureSections(editorDraft);
-            const sec = editorDraft.sections.find(s => s.id === sectionId) || editorDraft.sections[0];
-            editorDraft.categories.push({
+            ensureSections(editorDraft, true);
+            const sec = sectionId ? editorDraft.sections.find(s => s.id === sectionId) : null;
+            const newCat = {
                 id: 'cat_' + Date.now(),
                 title: `Nuevo/a ${getItemLabel(false, editorDraft)}`,
                 subtitle: 'Descripción del premio',
                 icon: '⭐',
                 iconImage: '',
-                sectionId: sec.id,
-                section: sec.name,
+                sectionId: sec ? sec.id : '',
+                section: sec ? sec.name : '',
                 animation: 'fade-up',
                 mode: 'previa'
-            });
+            };
+            if (!sec) editorDraft.categories.unshift(newCat);
+            else editorDraft.categories.push(newCat);
             renderEdSections();
             renderEdCats();
         }
-        function renderEdCatCard(c, i) {
+        function moveCategoryInSection(idx, dir) {
+            if (!editorDraft || !editorDraft.categories[idx]) return;
+            const targetSecId = editorDraft.categories[idx].sectionId || '';
+            const sameSecIndices = [];
+            editorDraft.categories.forEach((c, i) => {
+                if ((c.sectionId || '') === targetSecId) sameSecIndices.push(i);
+            });
+            const pos = sameSecIndices.indexOf(idx);
+            const swapPos = pos + dir;
+            if (pos === -1 || swapPos < 0 || swapPos >= sameSecIndices.length) return;
+            const otherIdx = sameSecIndices[swapPos];
+            const tmp = editorDraft.categories[idx];
+            editorDraft.categories[idx] = editorDraft.categories[otherIdx];
+            editorDraft.categories[otherIdx] = tmp;
+            renderEdCats();
+        }
+        function renderEdCatCard(c, i, posInSec = 0, totalInSec = 1) {
             const iconVal = c.icon || '🏆';
             const hasCustomEmoji = !ICON_PRESETS.includes(iconVal);
             const iconOpts = [
@@ -4089,7 +4111,7 @@
             ].map(em => `<option value="${esc(em)}" ${iconVal === em ? 'selected' : ''}>${esc(em)}</option>`).join('');
             const animVal = c.animation || 'fade-up';
             const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
-            const secOpts = editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
+            const secOpts = `${!c.sectionId ? `<option value="" selected>— Sin sección (elige una) —</option>` : ''}` + editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
 
             const isKahoot = isKahootCat(c);
             const kFormat = c.kahootFormat === 'tf' ? 'tf' : 'quiz';
@@ -4122,6 +4144,8 @@
                             <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
                         </select>
                     ` : ''}
+                    <button type="button" data-action="cat-up" data-idx="${i}" ${posInSec === 0 ? 'disabled' : ''} title="Subir orden" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↑</button>
+                    <button type="button" data-action="cat-down" data-idx="${i}" ${posInSec >= totalInSec - 1 ? 'disabled' : ''} title="Bajar orden" class="px-2.5 py-2 rounded-xl glass hover:bg-white/15 text-xs font-bold disabled:opacity-30 cursor-pointer">↓</button>
                     <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
                 </div>
                 <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
@@ -4200,8 +4224,25 @@
         function renderEdCats() {
             const box = document.getElementById('edCategories');
             if (!box || !editorDraft) return;
-            ensureSections(editorDraft);
-            box.innerHTML = editorDraft.sections.map((sec, sIdx) => {
+            ensureSections(editorDraft, true);
+            const unassigned = editorDraft.categories
+                .map((c, idx) => ({ c, idx }))
+                .filter(item => !item.c.sectionId);
+            const unassignedBlock = unassigned.length > 0 ? `
+                <div class="rounded-2xl border-2 border-dashed border-amber-400/50 bg-amber-400/[0.06] overflow-hidden">
+                    <div class="px-4 py-2.5 bg-amber-400/15 border-b border-amber-400/25 flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0">📌 Nueva</span>
+                            <span class="font-gala text-base font-bold text-amber-200 truncate">Sin sección asignada</span>
+                            <span class="text-[11px] text-amber-100/80 shrink-0">(${unassigned.length}) — elige una sección para moverla</span>
+                        </div>
+                    </div>
+                    <div class="p-3 space-y-2.5">
+                        ${unassigned.map(({ c, idx }, pIdx) => renderEdCatCard(c, idx, pIdx, unassigned.length)).join('')}
+                    </div>
+                </div>
+            ` : '';
+            box.innerHTML = unassignedBlock + editorDraft.sections.map((sec, sIdx) => {
                 const items = editorDraft.categories
                     .map((c, idx) => ({ c, idx }))
                     .filter(item => item.c.sectionId === sec.id);
@@ -4217,7 +4258,7 @@
                         </div>
                         <div class="p-3 space-y-2.5">
                             ${items.length
-                                ? items.map(({ c, idx }) => renderEdCatCard(c, idx)).join('')
+                                ? items.map(({ c, idx }, pIdx) => renderEdCatCard(c, idx, pIdx, items.length)).join('')
                                 : `<div class="text-xs text-slate-400 text-center py-3 italic">Sin ${esc(getItemLabel(true, editorDraft).toLowerCase())} en esta sección todavía.</div>`
                             }
                         </div>
@@ -4766,6 +4807,8 @@
                 else if (a === 'ask-release-live') askReleaseLiveClaim();
                 else if (a === 'booth-select') selectBoothPerson(btn.dataset.name);
                 else if (a === 'del-cat') askDeleteCategory(Number(btn.dataset.idx));
+                else if (a === 'cat-up') moveCategoryInSection(Number(btn.dataset.idx), -1);
+                else if (a === 'cat-down') moveCategoryInSection(Number(btn.dataset.idx), 1);
                 else if (a === 'friend-up') moveFriend(Number(btn.dataset.idx), -1);
                 else if (a === 'friend-down') moveFriend(Number(btn.dataset.idx), 1);
                 else if (a === 'del-friend') deleteFriend(Number(btn.dataset.idx));
@@ -5008,8 +5051,7 @@
             });
             document.getElementById('btnAddCat')?.addEventListener('click', () => {
                 if (!editorDraft) return;
-                ensureSections(editorDraft);
-                addCategoryInSection(editorDraft.sections[0].id);
+                addCategoryInSection('');
             });
             document.getElementById('btnConfirmDeleteCat')?.addEventListener('click', runConfirmedAction);
             document.getElementById('btnSaveEditor')?.addEventListener('click', saveEditor);
