@@ -694,6 +694,13 @@
             { value: 'blur-in', label: '🎬 Enfoque cine' }
         ];
 
+        const KAHOOT_COLORS = [
+            { bg: 'bg-rose-600 hover:bg-rose-500', hex: '#e11d48', border: 'border-rose-400', shape: '▲', label: 'Rojo' },
+            { bg: 'bg-blue-600 hover:bg-blue-500', hex: '#2563eb', border: 'border-blue-400', shape: '◆', label: 'Azul' },
+            { bg: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hex: '#d97706', border: 'border-amber-300', shape: '●', label: 'Amarillo' },
+            { bg: 'bg-emerald-600 hover:bg-emerald-500', hex: '#16a34a', border: 'border-emerald-400', shape: '■', label: 'Verde' }
+        ];
+
         const MUSIC_TRACKS = [
             { value: 'gala-groove', label: '🪩 Gala Groove (Animada)' },
             { value: 'lounge-elegante', label: '🥂 Lounge Elegante (Suave)' },
@@ -782,6 +789,9 @@
         let audioCtx = null;
         let sfxMasterGain = null;
         let bgMasterGain = null;
+        let kahootReadTimeout = null;
+        let kahootReadInterval = null;
+        let lastKahootMeta = {}; // catId -> { startedAt, durationSec }
         let revealedChartIds = new Set();
         let chartSuspenseRem = new Map();
         let seenReactionIds = new Set();
@@ -1554,7 +1564,66 @@
         function getCategoryVotersCount(catId) {
             return allVotes.filter(v => v.answers && v.answers[catId]).length;
         }
+        function isKahootCat(cat) {
+            return Boolean(cat && cat.type === 'kahoot');
+        }
+        function getKahootOptions(cat) {
+            if (!cat) return ['Opción 1', 'Opción 2'];
+            if (cat.kahootFormat === 'tf') return ['Verdadero', 'Falso'];
+            const opts = Array.isArray(cat.kahootOptions) ? cat.kahootOptions : ['Opción 1', 'Opción 2', 'Opción 3', 'Opción 4'];
+            return opts.slice(0, 4);
+        }
+        function getKahootTime(cat) {
+            return Math.max(5, Math.min(120, Number(cat?.kahootTime) || 30));
+        }
+        function computeKahootResults(cat) {
+            const opts = getKahootOptions(cat);
+            const correctIdx = Math.max(0, Math.min(opts.length - 1, Number(cat.correctIndex) || 0));
+            const durationSec = getKahootTime(cat);
+            const durationMs = durationSec * 1000;
+            const meta = lastKahootMeta[cat.id] || {};
+            const byOption = opts.map(() => []);
+            const scores = [];
+
+            galaConfig.friends.forEach(name => {
+                const vDoc = getVoterDoc(name);
+                const ans = vDoc && vDoc.kahootAnswers && vDoc.kahootAnswers[cat.id];
+                if (ans && typeof ans.optionIdx === 'number' && ans.optionIdx >= 0 && ans.optionIdx < opts.length) {
+                    byOption[ans.optionIdx].push(name);
+                    const isCorrect = ans.optionIdx === correctIdx;
+                    let points = 0;
+                    if (isCorrect) {
+                        const startMs = ans.startedAt || meta.startedAt || ans.answeredAt;
+                        const elapsed = Math.max(0, Math.min(durationMs, (ans.answeredAt || startMs) - startMs));
+                        points = Math.round(1000 - 900 * (elapsed / durationMs));
+                    }
+                    scores.push({ name, optionIdx: ans.optionIdx, isCorrect, points, answered: true });
+                } else {
+                    scores.push({ name, optionIdx: -1, isCorrect: false, points: 0, answered: false });
+                }
+            });
+
+            scores.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+            return { opts, correctIdx, byOption, scores };
+        }
         function getCategoryWinner(cat) {
+            if (isKahootCat(cat)) {
+                const res = computeKahootResults(cat);
+                const answeredCount = res.scores.filter(s => s.answered).length;
+                const maxPts = res.scores.length ? res.scores[0].points : 0;
+                const winners = maxPts > 0 ? res.scores.filter(s => s.points === maxPts).map(s => s.name) : [];
+                const counts = {};
+                res.scores.forEach(s => counts[s.name] = s.points);
+                return {
+                    counts,
+                    name: winners[0] || '—',
+                    all: winners,
+                    isTie: winners.length > 1 && maxPts > 0,
+                    votes: maxPts,
+                    total: answeredCount,
+                    pct: 100
+                };
+            }
             const counts = getCategoryCounts(cat);
             let maxV = -1, winners = [], total = 0;
             galaConfig.friends.forEach(f => {
@@ -1734,16 +1803,44 @@
         async function closeLiveVoting(reveal = true) {
             if (!requireAdmin('tv')) return;
             const catId = liveState.activeCatId;
+            const wasKahoot = Boolean(liveState.isKahoot);
+            if (catId && liveState.startedAt) {
+                lastKahootMeta[catId] = { startedAt: liveState.startedAt, durationSec: liveState.timerSeconds || 30 };
+            }
             liveState = { activeCatId: null, timerSeconds: 0, endsAt: null };
             stopLiveTimerTicker();
+            stopKahootReadPhase();
             broadcastSync();
             await saveLiveStateRemote();
             if (reveal && catId) {
-                const chartSlideIdx = slides.findIndex(s => s.type === 'cat-chart' && galaConfig.categories[s.catIdx]?.id === catId);
-                if (chartSlideIdx !== -1) currentSlide = chartSlideIdx;
+                const targetType = wasKahoot ? 'kahoot-results' : 'cat-chart';
+                const nextIdx = slides.findIndex(s => s.type === targetType && galaConfig.categories[s.catIdx]?.id === catId);
+                if (nextIdx !== -1) currentSlide = nextIdx;
             }
             renderTVStage();
             showToast("Votación cerrada. ¡Resultados en pantalla!");
+        }
+        function stopKahootReadPhase() {
+            if (kahootReadTimeout) { clearTimeout(kahootReadTimeout); kahootReadTimeout = null; }
+            if (kahootReadInterval) { clearInterval(kahootReadInterval); kahootReadInterval = null; }
+        }
+        async function openKahootAnswering(cat) {
+            if (!cat || !requireAdmin('tv')) return;
+            const sec = getKahootTime(cat);
+            const now = Date.now();
+            lastKahootMeta[cat.id] = { startedAt: now, durationSec: sec };
+            liveState = {
+                activeCatId: cat.id,
+                isKahoot: true,
+                kahootPhase: 'answering',
+                startedAt: now,
+                timerSeconds: sec,
+                endsAt: now + sec * 1000
+            };
+            startLiveTimerTicker();
+            broadcastSync();
+            await saveLiveStateRemote();
+            renderTVStage();
         }
 
         async function setLiveTimer(timerSeconds) {
@@ -1983,8 +2080,59 @@
             // Si hay una pregunta EN VIVO abierta y el usuario ya eligió quién es -> mostrarla al instante
             if (voteState.voterName && activeLiveCat && currentMode !== 'previa') {
                 const voterDoc = allVotes.find(v => v.voterName === voteState.voterName);
-                const alreadyAnsweredLive = voterDoc && voterDoc.answers && voterDoc.answers[activeLiveCat.id];
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
+
+                // Caso especial: Kahoot en vivo
+                if (isKahootCat(activeLiveCat)) {
+                    const alreadyKahoot = voterDoc && voterDoc.kahootAnswers && voterDoc.kahootAnswers[activeLiveCat.id];
+                    const opts = getKahootOptions(activeLiveCat);
+                    if (alreadyKahoot) {
+                        const chosenLabel = opts[alreadyKahoot.optionIdx] || 'Respuesta';
+                        bodyHTML = `
+                            <div class="text-center space-y-6 py-8 animate-in">
+                                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/50 text-violet-200 text-xs font-bold uppercase tracking-widest">
+                                    ⚡ KAHOOT EN VIVO
+                                </div>
+                                <div class="text-6xl animate-float">⚡</div>
+                                <h2 class="font-gala text-3xl font-bold text-gold-gradient">¡Respuesta enviada!</h2>
+                                <p class="text-slate-300 text-sm">
+                                    Has marcado <strong class="text-amber-200">${esc(chosenLabel)}</strong>. Mira la tele para ver si acertaste y tus puntos.
+                                </p>
+                                ${remSec !== null ? `<div class="text-2xl font-extrabold text-amber-300 live-timer-value">${remSec}s</div>` : ''}
+                                <div class="pt-1 space-y-2">
+                                    <p class="text-[11px] uppercase tracking-widest text-slate-400 font-bold">Envía una reacción a la tele</p>
+                                    <div class="flex items-center justify-center gap-2 flex-wrap">
+                                        ${['👏', '😂', '🔥', '😱', '❤️'].map(em => `<button type="button" data-action="send-reaction" data-emoji="${em}" class="w-12 h-12 rounded-2xl glass hover:bg-white/20 active:scale-90 transition text-2xl cursor-pointer">${em}</button>`).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        bodyHTML = `
+                            <div class="space-y-5 animate-in">
+                                <div class="text-center">
+                                    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-xs font-bold uppercase tracking-widest mb-2">
+                                        ⚡ KAHOOT ${remSec !== null ? `· <span class="live-timer-value">${remSec}s</span>` : ''}
+                                    </div>
+                                    <h2 class="font-gala text-xl sm:text-2xl font-bold text-gold-gradient">${esc(activeLiveCat.title)}</h2>
+                                    <p class="text-xs text-slate-400 mt-1">¡Pulsa rápido! Cuanto antes aciertes, más puntos ganas.</p>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    ${opts.map((optText, oIdx) => {
+                                        const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
+                                        return `
+                                            <button type="button" data-action="submit-kahoot-answer" data-opt-idx="${oIdx}" class="${kc.bg} ${kc.border} border-2 p-6 rounded-2xl text-left flex items-center gap-3 shadow-xl active:scale-95 transition cursor-pointer min-h-[88px]">
+                                                <span class="text-2xl font-black shrink-0">${kc.shape}</span>
+                                                <span class="font-extrabold text-base sm:text-lg leading-tight">${esc(optText)}</span>
+                                            </button>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `;
+                    }
+                } else {
+                const alreadyAnsweredLive = voterDoc && voterDoc.answers && voterDoc.answers[activeLiveCat.id];
 
                 if (alreadyAnsweredLive) {
                     bodyHTML = `
@@ -2063,6 +2211,7 @@
                             ${currentMode === 'vivo' ? `<button type="button" data-action="ask-release-live" class="w-full py-2.5 rounded-2xl glass hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer">← Volver atrás y liberar nombre</button>` : ''}
                         </div>
                     `;
+                }
                 }
             } else if (voteState.step === 0) {
                 if (voteState.voterName && isVoterLocked(voteState.voterName)) {
@@ -2332,6 +2481,22 @@
             showToast("¡Votos previos guardados!");
         }
 
+        async function submitKahootAnswer(optionIdx) {
+            if (!liveState.activeCatId || !voteState.voterName) return;
+            const catId = liveState.activeCatId;
+            const existing = getVoterDoc(voteState.voterName);
+            const kahootAnswers = { ...(existing?.kahootAnswers || {}) };
+            if (kahootAnswers[catId]) return; // ya respondió
+            kahootAnswers[catId] = {
+                optionIdx: Number(optionIdx),
+                answeredAt: Date.now(),
+                startedAt: liveState.startedAt || Date.now()
+            };
+            await saveVoterDoc(voteState.voterName, {}, { kahootAnswers });
+            renderApp();
+            showToast("⚡ ¡Respuesta guardada!");
+        }
+
         async function submitLiveVote() {
             if (!liveState.activeCatId || !voteState.livePick) return;
             const existing = getVoterDoc(voteState.voterName);
@@ -2365,12 +2530,19 @@
                     slides.push({ type: 'section-intro', sectionId: secId, sectionName: secName, sectionIdx: sectionOrder.length });
                     lastSectionId = secId;
                 }
-                slides.push({ type: 'cat-intro', catIdx });
-                slides.push({ type: 'cat-chart', catIdx });
-                if (getCatJustificationMode(cat) !== 'none') {
-                    slides.push({ type: 'cat-justifications', catIdx });
+                if (isKahootCat(cat)) {
+                    slides.push({ type: 'kahoot-lobby', catIdx });
+                    slides.push({ type: 'kahoot-play', catIdx });
+                    slides.push({ type: 'kahoot-results', catIdx });
+                    slides.push({ type: 'leaderboard', catIdx });
+                } else {
+                    slides.push({ type: 'cat-intro', catIdx });
+                    slides.push({ type: 'cat-chart', catIdx });
+                    if (getCatJustificationMode(cat) !== 'none') {
+                        slides.push({ type: 'cat-justifications', catIdx });
+                    }
+                    slides.push({ type: 'leaderboard', catIdx });
                 }
-                slides.push({ type: 'leaderboard', catIdx });
                 const nextCat = galaConfig.categories[catIdx + 1];
                 const isLastInSec = !nextCat || (nextCat.sectionId || getCatSection(nextCat)) !== secId;
                 if (isLastInSec) {
@@ -2529,6 +2701,16 @@
                         </div>
                     </div>
                 `;
+            } else if (slide.type === 'kahoot-lobby') {
+                stopKahootReadPhase();
+                stage.innerHTML = renderKahootLobbyView(slide.catIdx);
+            } else if (slide.type === 'kahoot-play') {
+                renderKahootPlayStage(slide.catIdx);
+            } else if (slide.type === 'kahoot-results') {
+                stopKahootReadPhase();
+                stage.innerHTML = renderKahootResultsView(slide.catIdx);
+                playSound('fanfare');
+                fireConfetti('burst');
             } else if (slide.type === 'cat-intro') {
                 const cat = galaConfig.categories[slide.catIdx];
                 const secId = cat.sectionId || getCatSection(cat);
@@ -2844,6 +3026,163 @@
                     fireConfetti('burst');
                 }
             }, 850);
+        }
+
+        function renderKahootLobbyView(catIdx) {
+            const cat = galaConfig.categories[catIdx];
+            const connected = allVotes.filter(v => isLiveClaimActive(v)).map(v => v.voterName);
+            return `
+                <div class="stage-props">
+                    <div class="spotlight-beam left"></div>
+                    <div class="spotlight-beam right"></div>
+                </div>
+                <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-6xl space-y-6 anim-zoom-in px-2">
+                    <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
+                        ${esc(getCatSection(cat))} · ⏱ ${getKahootTime(cat)}s
+                    </span>
+                    <div class="font-gala text-6xl sm:text-8xl font-black text-gold-gradient drop-shadow-2xl animate-float">⚡ KAHOOT!!</div>
+                    <p class="text-base sm:text-xl text-slate-300">¡Preparad los móviles! Pulsa <strong>Siguiente</strong> cuando estéis todos conectados.</p>
+                    <div class="glass rounded-3xl p-5 max-w-4xl mx-auto space-y-3">
+                        <div class="flex items-center justify-center gap-2 text-sm font-bold text-emerald-300">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span id="liveConnectedBadge">${connected.length} ${connected.length === 1 ? 'conectado' : 'conectados'}</span>
+                        </div>
+                        <div class="flex flex-wrap justify-center gap-3">
+                            ${connected.length > 0
+                                ? connected.map(n => `
+                                    <span class="glass pl-2 pr-4 py-1.5 rounded-full flex items-center gap-2 text-sm font-bold text-white">
+                                        ${avatarHTML(n, 32, getFriendColor(n).main)}
+                                        ${esc(n)}
+                                    </span>
+                                `).join('')
+                                : `<span class="text-xs text-slate-400 italic">Esperando a que los participantes entren en modo En Vivo...</span>`
+                            }
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderKahootPlayStage(catIdx) {
+            const stage = document.getElementById('tvStage');
+            const cat = galaConfig.categories[catIdx];
+            if (!stage || !cat) return;
+            const opts = getKahootOptions(cat);
+            const isAnswering = liveState.activeCatId === cat.id && liveState.kahootPhase === 'answering';
+
+            if (!isAnswering) {
+                stopKahootReadPhase();
+                let readLeft = 5;
+                stage.innerHTML = `
+                    <div class="text-center w-full max-w-[92vw] xl:max-w-6xl space-y-8 anim-zoom-in px-4">
+                        <div class="flex justify-center animate-float">${catIconHTML(cat, 104)}</div>
+                        <h2 class="font-gala text-4xl sm:text-7xl font-bold text-gold-gradient leading-tight">${esc(cat.title)}</h2>
+                        ${cat.subtitle ? `<p class="text-lg sm:text-2xl text-slate-300 max-w-4xl mx-auto">${esc(cat.subtitle)}</p>` : ''}
+                        <div class="max-w-md mx-auto space-y-2 pt-2">
+                            <div id="kahootReadCount" class="font-gala text-5xl font-black text-amber-300">${readLeft}</div>
+                            <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
+                                <div id="kahootReadBar" class="h-full bg-gradient-to-r from-violet-500 to-amber-400 transition-all duration-1000" style="width:100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                playSound('countdown');
+                kahootReadInterval = setInterval(() => {
+                    readLeft--;
+                    const el = document.getElementById('kahootReadCount');
+                    const bar = document.getElementById('kahootReadBar');
+                    if (readLeft > 0) {
+                        if (el) el.textContent = String(readLeft);
+                        if (bar) bar.style.width = `${(readLeft / 5) * 100}%`;
+                        playSound('countdown');
+                    } else {
+                        stopKahootReadPhase();
+                        openKahootAnswering(cat);
+                    }
+                }, 1000);
+                return;
+            }
+
+            const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : getKahootTime(cat);
+            const answeredCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
+            stage.innerHTML = `
+                <div class="w-full h-full max-w-[95vw] xl:max-w-7xl flex flex-col justify-between py-3 gap-4 animate-in px-2">
+                    <div class="flex items-center justify-between gap-4 flex-wrap">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <div class="shrink-0">${catIconHTML(cat, 52)}</div>
+                            <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient leading-tight">${esc(cat.title)}</h2>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <span class="px-4 py-2 rounded-2xl glass text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
+                            <span class="w-16 h-16 rounded-2xl glass-gold flex items-center justify-center font-gala text-3xl font-black text-amber-200 live-timer-value">${remSec}s</span>
+                            <button type="button" data-action="close-live" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch py-2">
+                        ${opts.map((optText, oIdx) => {
+                            const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
+                            return `
+                                <div class="${kc.bg} ${kc.border} border-2 rounded-3xl p-6 sm:p-8 flex items-center gap-4 shadow-2xl">
+                                    <span class="text-4xl sm:text-5xl font-black shrink-0">${kc.shape}</span>
+                                    <span class="font-extrabold text-xl sm:text-3xl leading-snug">${esc(optText)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderKahootResultsView(catIdx) {
+            const cat = galaConfig.categories[catIdx];
+            const res = computeKahootResults(cat);
+            return `
+                <div class="w-full h-full max-w-[95vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
+                    <div class="text-center shrink-0">
+                        <p class="text-xs uppercase tracking-widest text-amber-300 font-bold">⚡ Resultados Kahoot</p>
+                        <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+                        ${res.opts.map((optText, oIdx) => {
+                            const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
+                            const isCorrect = oIdx === res.correctIdx;
+                            const voters = res.byOption[oIdx] || [];
+                            return `
+                                <div class="rounded-2xl p-4 border-2 ${isCorrect ? `${kc.bg} border-amber-200 shadow-xl shadow-amber-500/20` : 'bg-white/5 border-white/10 opacity-60'} space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-extrabold text-base sm:text-lg flex items-center gap-2">
+                                            <span>${kc.shape}</span>
+                                            <span>${esc(optText)}</span>
+                                        </span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${isCorrect ? 'bg-black/35 text-amber-200' : 'bg-black/30 text-slate-300'}">${isCorrect ? '✅ Correcta' : `${voters.length}`}</span>
+                                    </div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${voters.length > 0
+                                            ? voters.map(n => `<span class="px-2.5 py-1 rounded-full bg-black/35 text-xs font-bold text-white inline-flex items-center gap-1.5">${avatarHTML(n, 20, '#fff')} ${esc(n)}</span>`).join('')
+                                            : `<span class="text-xs opacity-75 italic">Nadie</span>`
+                                        }
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                    <div class="glass rounded-3xl p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+                        <div class="text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">Puntuación de esta pregunta (1000 → 100 pts según rapidez)</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            ${res.scores.map((s, idx) => `
+                                <div class="px-3.5 py-2.5 rounded-2xl bg-white/5 border ${s.isCorrect ? 'border-emerald-400/40' : 'border-white/10'} flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="text-xs font-extrabold text-slate-400 w-5">${idx + 1}º</span>
+                                        ${avatarHTML(s.name, 32, s.isCorrect ? '#34d399' : '#64748b')}
+                                        <span class="font-bold text-sm text-white truncate">${esc(s.name)}</span>
+                                    </div>
+                                    <strong class="text-sm shrink-0 ${s.points > 0 ? 'text-amber-300' : 'text-slate-500'}">${s.points} pts</strong>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
         }
 
         function renderJustificationsView(catIdx) {
@@ -3752,8 +4091,14 @@
             const animOpts = ANIMATION_OPTIONS.map(opt => `<option value="${opt.value}" ${animVal === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('');
             const secOpts = editorDraft.sections.map((s, sIdx) => `<option value="${esc(s.id)}" ${c.sectionId === s.id ? 'selected' : ''}>${sIdx + 1}. ${esc(s.name || 'Sin nombre')}</option>`).join('');
 
+            const isKahoot = isKahootCat(c);
+            const kFormat = c.kahootFormat === 'tf' ? 'tf' : 'quiz';
+            const kOpts = getKahootOptions(c);
+            const kCorrect = Math.max(0, Math.min(kOpts.length - 1, Number(c.correctIndex) || 0));
+            const kTime = getKahootTime(c);
+
             return `
-            <div class="p-3.5 rounded-2xl bg-black/25 border border-white/10 space-y-2.5">
+            <div class="p-3.5 rounded-2xl bg-black/25 border ${isKahoot ? 'border-violet-400/40' : 'border-white/10'} space-y-2.5">
                 <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
                     <div class="w-10 h-10 rounded-xl bg-black/40 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
                         ${catIconHTML(c, 36)}
@@ -3767,10 +4112,16 @@
                     </label>
                     ${c.iconImage ? `<button type="button" data-action="clear-cat-img" data-idx="${i}" title="Quitar imagen" class="px-2 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-xs text-slate-200 cursor-pointer shrink-0">✕</button>` : ''}
                     <input data-cat-idx="${i}" data-cat-field="title" value="${esc(c.title)}" placeholder="Título (${esc(getItemLabel(false, editorDraft).toLowerCase())})" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-sm font-bold text-white" />
-                    <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
-                        <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
-                        <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
+                    <select data-cat-idx="${i}" data-cat-field="type" class="px-3 py-2 rounded-xl bg-black/60 border border-violet-400/35 text-xs font-bold text-violet-200 cursor-pointer">
+                        <option value="normal" ${!isKahoot ? 'selected' : ''}>🏆 Normal</option>
+                        <option value="kahoot" ${isKahoot ? 'selected' : ''}>⚡ Kahoot</option>
                     </select>
+                    ${!isKahoot ? `
+                        <select data-cat-idx="${i}" data-cat-field="mode" class="px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-bold text-amber-200 cursor-pointer">
+                            <option value="previa" ${(c.mode || 'previa') === 'previa' ? 'selected' : ''}>📋 Previa</option>
+                            <option value="vivo" ${c.mode === 'vivo' ? 'selected' : ''}>🔴 En Vivo</option>
+                        </select>
+                    ` : ''}
                     <button type="button" data-action="del-cat" data-idx="${i}" title="Borrar pregunta" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-xs cursor-pointer">🗑️</button>
                 </div>
                 <input data-cat-idx="${i}" data-cat-field="subtitle" value="${esc(c.subtitle || '')}" class="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-300" placeholder="Subtítulo o broma" />
@@ -3781,32 +4132,68 @@
                             ${secOpts}
                         </select>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
-                        <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
-                            ${animOpts}
-                        </select>
-                    </div>
+                    ${!isKahoot ? `
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
+                            <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                                ${animOpts}
+                            </select>
+                        </div>
+                    ` : `
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Formato:</span>
+                            <select data-cat-idx="${i}" data-cat-field="kahootFormat" class="flex-1 px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                                <option value="quiz" ${kFormat === 'quiz' ? 'selected' : ''}>2-4 Respuestas</option>
+                                <option value="tf" ${kFormat === 'tf' ? 'selected' : ''}>Verdadero / Falso</option>
+                            </select>
+                            <span class="text-[11px] font-bold text-amber-200 shrink-0">⏱</span>
+                            <input type="number" min="5" max="120" data-cat-idx="${i}" data-cat-field="kahootTime" value="${kTime}" class="w-16 px-2 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs font-bold text-amber-200 text-center" title="Segundos para responder" />
+                            <span class="text-[11px] text-slate-400">s</span>
+                        </div>
+                    `}
                 </div>
-                <div class="flex flex-wrap items-center justify-end gap-3 pt-0.5">
-                    <div class="flex items-center gap-2">
-                        <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">💬 Justificación:</span>
-                        <select data-cat-idx="${i}" data-cat-field="justification" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
-                            <option value="none" ${getCatJustificationMode(c) === 'none' ? 'selected' : ''}>Sin justificación</option>
-                            <option value="optional" ${getCatJustificationMode(c) === 'optional' ? 'selected' : ''}>Opcional</option>
-                            <option value="required" ${getCatJustificationMode(c) === 'required' ? 'selected' : ''}>Obligatoria</option>
-                        </select>
+                ${isKahoot ? `
+                    <div class="p-3 rounded-xl bg-violet-500/10 border border-violet-400/25 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200">Respuestas Kahoot (marca la correcta)</span>
+                            ${kFormat === 'quiz' && kOpts.length < 4 ? `<button type="button" data-action="kahoot-add-opt" data-idx="${i}" class="px-2.5 py-1 rounded-lg bg-violet-500/30 hover:bg-violet-500/45 text-[11px] font-bold text-violet-100 cursor-pointer">+ Añadir respuesta</button>` : ''}
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            ${kOpts.map((optText, oIdx) => {
+                                const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
+                                const isC = oIdx === kCorrect;
+                                return `
+                                    <div class="flex items-center gap-1.5 p-1.5 rounded-xl bg-black/35 border ${isC ? 'border-emerald-400' : 'border-white/10'}">
+                                        <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black text-white shrink-0" style="background:${kc.hex}">${kc.shape}</span>
+                                        <input ${kFormat === 'tf' ? 'readonly' : ''} data-kahoot-opt-cat="${i}" data-kahoot-opt-idx="${oIdx}" value="${esc(optText)}" placeholder="Respuesta ${oIdx + 1}" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-black/40 border border-white/10 text-xs text-white" />
+                                        <button type="button" data-action="kahoot-set-correct" data-idx="${i}" data-opt-idx="${oIdx}" title="Marcar como correcta" class="px-2 py-1 rounded-lg text-xs font-bold cursor-pointer shrink-0 ${isC ? 'bg-emerald-500 text-slate-950' : 'glass text-slate-300 hover:bg-white/15'}">✓</button>
+                                        ${kFormat === 'quiz' && kOpts.length > 2 ? `<button type="button" data-action="kahoot-del-opt" data-idx="${i}" data-opt-idx="${oIdx}" title="Quitar respuesta" class="px-1.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs cursor-pointer shrink-0">✕</button>` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">🥁 Suspense:</span>
-                        <select data-cat-idx="${i}" data-cat-field="suspenseTop" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
-                            <option value="0" ${getCatSuspenseTop(c) === 0 ? 'selected' : ''}>Sin suspense</option>
-                            <option value="1" ${getCatSuspenseTop(c) === 1 ? 'selected' : ''}>Ocultar 1º</option>
-                            <option value="2" ${getCatSuspenseTop(c) === 2 ? 'selected' : ''}>Ocultar 1º y 2º</option>
-                            <option value="3" ${getCatSuspenseTop(c) === 3 ? 'selected' : ''}>Ocultar 1º, 2º y 3º</option>
-                        </select>
+                ` : `
+                    <div class="flex flex-wrap items-center justify-end gap-3 pt-0.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">💬 Justificación:</span>
+                            <select data-cat-idx="${i}" data-cat-field="justification" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
+                                <option value="none" ${getCatJustificationMode(c) === 'none' ? 'selected' : ''}>Sin justificación</option>
+                                <option value="optional" ${getCatJustificationMode(c) === 'optional' ? 'selected' : ''}>Opcional</option>
+                                <option value="required" ${getCatJustificationMode(c) === 'required' ? 'selected' : ''}>Obligatoria</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">🥁 Suspense:</span>
+                            <select data-cat-idx="${i}" data-cat-field="suspenseTop" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
+                                <option value="0" ${getCatSuspenseTop(c) === 0 ? 'selected' : ''}>Sin suspense</option>
+                                <option value="1" ${getCatSuspenseTop(c) === 1 ? 'selected' : ''}>Ocultar 1º</option>
+                                <option value="2" ${getCatSuspenseTop(c) === 2 ? 'selected' : ''}>Ocultar 1º y 2º</option>
+                                <option value="3" ${getCatSuspenseTop(c) === 3 ? 'selected' : ''}>Ocultar 1º, 2º y 3º</option>
+                            </select>
+                        </div>
                     </div>
-                </div>
+                `}
             </div>
             `;
         }
@@ -4196,7 +4583,7 @@
                     allVotes = list;
                     processIncomingReactions(list);
                     saveLocalCache();
-                    const newSig = JSON.stringify(list.map(v => [v.voterName, v.answers || {}, Boolean(v.previaCompleted)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+                    const newSig = JSON.stringify(list.map(v => [v.voterName, v.answers || {}, v.kahootAnswers || {}, Boolean(v.previaCompleted)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
                     const answersChanged = newSig !== lastAnswersSig;
                     lastAnswersSig = newSig;
 
@@ -4208,7 +4595,7 @@
                         }
                         if (answersChanged) {
                             const sl = slides[currentSlide];
-                            if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'leaderboard' || sl.type === 'finale')) {
+                            if (sl && (sl.type === 'cat-intro' || sl.type === 'cat-chart' || sl.type === 'cat-justifications' || sl.type === 'kahoot-lobby' || sl.type === 'kahoot-play' || sl.type === 'kahoot-results' || sl.type === 'leaderboard' || sl.type === 'finale' || sl.type === 'finale-standings')) {
                                 renderTVStage();
                             }
                         }
@@ -4333,6 +4720,40 @@
                     renderApp();
                 }
                 else if (a === 'submit-live-vote') submitLiveVote();
+                else if (a === 'submit-kahoot-answer') submitKahootAnswer(Number(btn.dataset.optIdx));
+                else if (a === 'kahoot-add-opt') {
+                    const i = Number(btn.dataset.idx);
+                    if (editorDraft && editorDraft.categories[i]) {
+                        const opts = getKahootOptions(editorDraft.categories[i]);
+                        if (opts.length < 4) {
+                            opts.push(`Opción ${opts.length + 1}`);
+                            editorDraft.categories[i].kahootOptions = opts;
+                            renderEdCats();
+                        }
+                    }
+                }
+                else if (a === 'kahoot-del-opt') {
+                    const i = Number(btn.dataset.idx);
+                    const oIdx = Number(btn.dataset.optIdx);
+                    if (editorDraft && editorDraft.categories[i]) {
+                        const opts = getKahootOptions(editorDraft.categories[i]);
+                        if (opts.length > 2) {
+                            opts.splice(oIdx, 1);
+                            editorDraft.categories[i].kahootOptions = opts;
+                            if ((editorDraft.categories[i].correctIndex || 0) >= opts.length) {
+                                editorDraft.categories[i].correctIndex = 0;
+                            }
+                            renderEdCats();
+                        }
+                    }
+                }
+                else if (a === 'kahoot-set-correct') {
+                    const i = Number(btn.dataset.idx);
+                    if (editorDraft && editorDraft.categories[i]) {
+                        editorDraft.categories[i].correctIndex = Number(btn.dataset.optIdx);
+                        renderEdCats();
+                    }
+                }
                 else if (a === 'vote-prev') { if (voteState.step > 0) { voteState.step--; renderApp(); } }
                 else if (a === 'vote-next') { voteState.step++; renderApp(); }
                 else if (a === 'submit-previa-votes') submitPreviaVotes();
@@ -4426,6 +4847,16 @@
                     }
                     return;
                 }
+                if (t && t.dataset && t.dataset.kahootOptCat !== undefined && editorDraft) {
+                    const cIdx = Number(t.dataset.kahootOptCat);
+                    const oIdx = Number(t.dataset.kahootOptIdx);
+                    if (editorDraft.categories[cIdx]) {
+                        const opts = getKahootOptions(editorDraft.categories[cIdx]);
+                        opts[oIdx] = t.value;
+                        editorDraft.categories[cIdx].kahootOptions = opts;
+                    }
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
                     const i = Number(t.dataset.catIdx);
                     const f = t.dataset.catField;
@@ -4466,6 +4897,16 @@
                     t.value = '';
                     return;
                 }
+                if (t && t.dataset && t.dataset.kahootOptCat !== undefined && editorDraft) {
+                    const cIdx = Number(t.dataset.kahootOptCat);
+                    const oIdx = Number(t.dataset.kahootOptIdx);
+                    if (editorDraft.categories[cIdx]) {
+                        const opts = getKahootOptions(editorDraft.categories[cIdx]);
+                        opts[oIdx] = t.value;
+                        editorDraft.categories[cIdx].kahootOptions = opts;
+                    }
+                    return;
+                }
                 if (t && t.dataset && t.dataset.catIdx !== undefined && editorDraft) {
                     const i = Number(t.dataset.catIdx);
                     const f = t.dataset.catField;
@@ -4473,6 +4914,15 @@
                         editorDraft.categories[i][f] = t.type === 'checkbox' ? t.checked : t.value;
                         if (f === 'icon') {
                             editorDraft.categories[i].iconImage = '';
+                            renderEdCats();
+                        } else if (f === 'type' || f === 'kahootFormat') {
+                            if (f === 'type' && t.value === 'kahoot') {
+                                editorDraft.categories[i].mode = 'vivo';
+                                if (!Array.isArray(editorDraft.categories[i].kahootOptions)) {
+                                    editorDraft.categories[i].kahootOptions = ['Opción 1', 'Opción 2', 'Opción 3', 'Opción 4'];
+                                }
+                                if (!editorDraft.categories[i].kahootTime) editorDraft.categories[i].kahootTime = 30;
+                            }
                             renderEdCats();
                         } else if (f === 'sectionId') {
                             const matched = editorDraft.sections.find(s => s.id === t.value);
