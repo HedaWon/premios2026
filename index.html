@@ -682,8 +682,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.63';
-        const APP_UPDATED_AT = '24/12/2026 14:21';
+        const APP_VERSION = 'v1.64';
+        const APP_UPDATED_AT = '24/12/2026 14:23';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2770,6 +2770,7 @@
             voteState.conflictName = '';
             voteState.step = 1;
             renderApp();
+            window.scrollTo(0, 0);
         }
 
         function stopAudioRecording() {
@@ -2902,6 +2903,7 @@
             const previaCats = getPreviaCategories();
             voteState.step = previaCats.length + 1;
             renderApp();
+            window.scrollTo(0, 0);
             fireConfetti('burst');
             showToast("¡Votos previos guardados!");
         }
@@ -5827,9 +5829,11 @@
                     if (voteState.sectionBreak) {
                         voteState.sectionBreak = null;
                         renderApp();
+                        window.scrollTo(0, 0);
                     } else if (voteState.step > 0) {
                         voteState.step--;
                         renderApp();
+                        window.scrollTo(0, 0);
                     }
                 }
                 else if (a === 'vote-next') {
@@ -5839,15 +5843,18 @@
                     if (curCat && nextCat && getCatSection(curCat) !== getCatSection(nextCat)) {
                         voteState.sectionBreak = { finished: getCatSection(curCat), next: getCatSection(nextCat) };
                         renderApp();
+                        window.scrollTo(0, 0);
                     } else {
                         voteState.step++;
                         renderApp();
+                        window.scrollTo(0, 0);
                     }
                 }
                 else if (a === 'vote-continue-section') {
                     voteState.sectionBreak = null;
                     voteState.step++;
                     renderApp();
+                    window.scrollTo(0, 0);
                 }
                 else if (a === 'submit-previa-votes') submitPreviaVotes();
                 else if (a === 'share-wa') { shareMode = currentMode === 'previa' ? 'previa' : 'vivo'; shareOnWhatsApp(); }
