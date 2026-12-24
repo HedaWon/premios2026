@@ -682,8 +682,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.64';
-        const APP_UPDATED_AT = '24/12/2026 14:23';
+        const APP_VERSION = 'v1.65';
+        const APP_UPDATED_AT = '24/12/2026 14:26';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -783,6 +783,7 @@
 
         let galaConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
         let allVotes = JSON.parse(JSON.stringify(DEFAULT_VOTES));
+        let allMediaMap = {}; // `${voterName}::${catId}` -> { docId, voterName, catId, dataUrl, caption }
         let liveState = JSON.parse(JSON.stringify(DEFAULT_LIVE_STATE));
         let currentMode = getModeFromUrl(); // 'landing' | 'previa' | 'vivo' | 'votar' | 'tv'
         let shareMode = 'vivo'; // 'previa' | 'vivo'
@@ -2876,6 +2877,36 @@
             }
         });
 
+        function getMediaSub(voterName, catId) {
+            const key = `${voterName}::${catId}`;
+            if (allMediaMap[key] && allMediaMap[key].dataUrl) return allMediaMap[key];
+            const v = getVoterDoc(voterName);
+            if (v && v.mediaSubmissions && v.mediaSubmissions[catId] && v.mediaSubmissions[catId].dataUrl) {
+                return v.mediaSubmissions[catId];
+            }
+            return null;
+        }
+        async function saveMediaDoc(voterName, catId, dataUrl, caption = '') {
+            const voterSlug = voterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'voter';
+            const catSlug = String(catId).replace(/[^a-z0-9_]+/gi, '_');
+            const docId = `__media__${voterSlug}__${catSlug}`;
+            const payload = {
+                isMediaDoc: true,
+                voterName,
+                catId,
+                dataUrl,
+                caption: String(caption || '').trim(),
+                timestamp: Date.now()
+            };
+            allMediaMap[`${voterName}::${catId}`] = { docId, ...payload };
+            if (isCloudConnected && fb.db && fb.user && fb.mod) {
+                try {
+                    const ref = fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId);
+                    await fb.mod.setDoc(ref, payload);
+                } catch (e) { console.warn("Firebase save media doc error:", e); }
+            }
+        }
+
         async function submitPreviaVotes() {
             if (currentMode === 'previa' && isPreviaClosed()) {
                 renderApp();
@@ -2889,7 +2920,17 @@
                     cleanedJust[cid] = { text: String(j.text).trim(), anonymous: Boolean(j.anonymous) };
                 }
             });
-            const cleanedMedia = { ...(existing?.mediaSubmissions || {}), ...(voteState.mediaSubmissions || {}) };
+            // Guardar cada foto/audio en su propio documento independiente (evita el límite de 1 MB)
+            const mediaMeta = { ...(existing?.mediaSubmissions || {}) };
+            const mediaOps = [];
+            Object.entries(voteState.mediaSubmissions || {}).forEach(([cid, sub]) => {
+                if (sub && sub.dataUrl) {
+                    mediaOps.push(saveMediaDoc(voteState.voterName, cid, sub.dataUrl, sub.caption || ''));
+                    mediaMeta[cid] = { hasMedia: true, caption: String(sub.caption || '').trim() };
+                }
+            });
+            await Promise.all(mediaOps);
+
             const cleanedText = { ...(existing?.textAnswers || {}) };
             Object.entries(voteState.textAnswers || {}).forEach(([cid, t]) => {
                 if (String(t || '').trim()) cleanedText[cid] = String(t).trim();
@@ -2897,7 +2938,7 @@
             await saveVoterDoc(voteState.voterName, voteState.answers, {
                 previaCompleted: true,
                 justifications: cleanedJust,
-                mediaSubmissions: cleanedMedia,
+                mediaSubmissions: mediaMeta,
                 textAnswers: cleanedText
             });
             const previaCats = getPreviaCategories();
@@ -3513,13 +3554,25 @@
 
         function getMediaSubmissionsForCat(cat) {
             if (!cat) return [];
-            return allVotes
-                .filter(v => v.mediaSubmissions && v.mediaSubmissions[cat.id] && v.mediaSubmissions[cat.id].dataUrl)
-                .map(v => ({
-                    voterName: v.voterName,
-                    dataUrl: v.mediaSubmissions[cat.id].dataUrl,
-                    caption: v.mediaSubmissions[cat.id].caption || ''
-                }));
+            const results = [];
+            const seen = new Set();
+            Object.values(allMediaMap).forEach(m => {
+                if (m && m.catId === cat.id && m.dataUrl && !seen.has(m.voterName)) {
+                    seen.add(m.voterName);
+                    results.push({ voterName: m.voterName, dataUrl: m.dataUrl, caption: m.caption || '' });
+                }
+            });
+            allVotes.forEach(v => {
+                if (!seen.has(v.voterName) && v.mediaSubmissions && v.mediaSubmissions[cat.id] && v.mediaSubmissions[cat.id].dataUrl) {
+                    seen.add(v.voterName);
+                    results.push({
+                        voterName: v.voterName,
+                        dataUrl: v.mediaSubmissions[cat.id].dataUrl,
+                        caption: v.mediaSubmissions[cat.id].caption || ''
+                    });
+                }
+            });
+            return results;
         }
 
         function renderMediaVoteView(catIdx) {
@@ -5248,9 +5301,7 @@
                     : [];
 
                 const mediaEntries = isMedia
-                    ? allVotes
-                        .filter(v => v.mediaSubmissions && v.mediaSubmissions[cat.id] && v.mediaSubmissions[cat.id].dataUrl)
-                        .map(v => ({ voter: v.voterName, dataUrl: v.mediaSubmissions[cat.id].dataUrl, caption: v.mediaSubmissions[cat.id].caption || '' }))
+                    ? getMediaSubmissionsForCat(cat).map(m => ({ voter: m.voterName, dataUrl: m.dataUrl, caption: m.caption || '' }))
                     : [];
 
                 const catJusts = (!isText && !isMedia)
@@ -5382,12 +5433,22 @@
             if (!requireAdmin('editor') || !voterName) return;
             const existing = getVoterDoc(voterName);
             const docId = (existing && existing.id) || voterName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            const mediaDocIds = [];
+            Object.entries(allMediaMap).forEach(([k, m]) => {
+                if (m && m.voterName === voterName) {
+                    if (m.docId) mediaDocIds.push(m.docId);
+                    delete allMediaMap[k];
+                }
+            });
             allVotes = allVotes.filter(v => v.voterName !== voterName);
             broadcastSync();
 
-            if (isCloudConnected && fb.db && fb.user && fb.mod && isAdmin && docId) {
+            if (isCloudConnected && fb.db && fb.user && fb.mod && isAdmin) {
                 try {
-                    await fb.mod.deleteDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId));
+                    const ops = [];
+                    if (docId) ops.push(fb.mod.deleteDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId)));
+                    mediaDocIds.forEach(mid => ops.push(fb.mod.deleteDoc(fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', mid))));
+                    await Promise.all(ops);
                 } catch (e) {
                     console.warn("Firebase clear voter votes error:", e);
                     showToast("Error al borrar respuestas en Firebase");
@@ -5459,6 +5520,13 @@
                     }
                 } else {
                     nextVotes.push(v);
+                }
+            });
+
+            Object.entries(allMediaMap).forEach(([k, m]) => {
+                if (m && m.catId === catId) {
+                    if (m.docId) docsToDelete.push(m.docId);
+                    delete allMediaMap[k];
                 }
             });
 
@@ -5578,7 +5646,16 @@
             unsubscribeFns.push(
                 fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
                     const list = [];
-                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    const nextMediaMap = {};
+                    snap.forEach(d => {
+                        const data = d.data();
+                        if (data && data.isMediaDoc) {
+                            nextMediaMap[`${data.voterName}::${data.catId}`] = { docId: d.id, ...data };
+                        } else {
+                            list.push({ id: d.id, ...data });
+                        }
+                    });
+                    allMediaMap = nextMediaMap;
                     allVotes = list;
                     processIncomingReactions(list);
                     saveLocalCache();
