@@ -264,9 +264,9 @@
             100% { transform: rotate(-18deg) scaleY(1); opacity: 0.45; }
         }
         @keyframes irisExpand {
-            0% { clip-path: circle(0% at 50% 50%); opacity: 1; }
-            80% { clip-path: circle(120% at 50% 50%); opacity: 1; }
-            100% { clip-path: circle(150% at 50% 50%); opacity: 0; }
+            0% { clip-path: circle(8% at 50% 50%); opacity: 0.4; transform: scale(0.92); }
+            65% { clip-path: circle(100% at 50% 50%); opacity: 1; transform: scale(1.02); }
+            100% { clip-path: circle(150% at 50% 50%); opacity: 1; transform: scale(1); }
         }
         @keyframes irisMaskOpen {
             0% { transform: scale(1); opacity: 1; }
@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.67';
-        const APP_UPDATED_AT = '24/12/2026 14:31';
+        const APP_VERSION = 'v1.68';
+        const APP_UPDATED_AT = '24/12/2026 14:39';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
