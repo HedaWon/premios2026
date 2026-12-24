@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.77';
-        const APP_UPDATED_AT = '24/12/2026 16:07';
+        const APP_VERSION = 'v1.78';
+        const APP_UPDATED_AT = '24/12/2026 16:09';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2791,13 +2791,13 @@
                 onConfirm: () => releaseLiveClaim(name)
             });
         }
-        async function releaseLiveClaim(name) {
+        async function releaseLiveClaim(name, rerender = true) {
             stopLiveHeartbeat();
             if (name) {
                 await saveVoterDoc(name, {}, { liveClaimSessionId: null, liveClaimedAt: null, liveLastSeen: null });
             }
             voteState = { voterName: '', step: 0, sectionBreak: null, answers: {}, justifications: {}, mediaSubmissions: {}, textAnswers: {}, livePick: '', liveJustification: { text: '', anonymous: false }, conflictName: '', claiming: false };
-            renderApp();
+            if (rerender) renderApp();
             showToast(`🔓 ${name || 'Participante'} liberado`);
         }
         function isVoterLocked(name) {
@@ -3434,6 +3434,20 @@
                     confirmLabel: 'Sí, salir y perderlo',
                     onConfirm: () => {
                         stopAudioRecording();
+                        switchMode('landing');
+                    }
+                });
+                return;
+            }
+            if (currentMode === 'vivo' && voteState.voterName && voteState.step > 0) {
+                const name = voteState.voterName;
+                openConfirmDialog({
+                    title: `¿Salir y liberar a ${name}?`,
+                    message: `Vas a volver al inicio y liberar a <strong class="text-amber-200">${esc(name)}</strong> para que otra persona pueda seleccionarlo.`,
+                    subtext: 'Los votos en vivo que ya hayas enviado se mantendrán guardados.',
+                    confirmLabel: 'Sí, liberar e ir al inicio',
+                    onConfirm: async () => {
+                        await releaseLiveClaim(name, false);
                         switchMode('landing');
                     }
                 });
