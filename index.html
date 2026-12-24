@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.78';
-        const APP_UPDATED_AT = '24/12/2026 16:09';
+        const APP_VERSION = 'v1.79';
+        const APP_UPDATED_AT = '24/12/2026 16:11';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -3046,6 +3046,7 @@
                 `;
             } else if (voteState.step >= 1 && voteState.step <= previaCats.length) {
                 const cat = previaCats[voteState.step - 1];
+                const isFirst = voteState.step <= 1;
                 const isLast = voteState.step === previaCats.length;
 
                 if (isPhotoCat(cat) || isAudioCat(cat)) {
@@ -3091,7 +3092,7 @@
                                 <input type="text" data-voter-media-caption="${esc(cat.id)}" value="${esc(sub.caption || '')}" placeholder="${isPhoto ? 'Pie de foto (opcional)...' : 'Pie de audio / título (opcional)...'}" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                             </div>
                             <div class="flex gap-3 pt-2">
-                                <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                                <button type="button" data-action="vote-prev" ${isFirst ? 'disabled' : ''} class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer">←</button>
                                 <button type="button" id="btnPreviaNext" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!canContinue ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
                                     ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
                                 </button>
@@ -3120,7 +3121,7 @@
                                 <textarea data-voter-text-cat="${esc(cat.id)}" rows="5" placeholder="Escribe aquí libremente lo que quieras..." class="w-full px-4 py-3 rounded-2xl bg-black/40 border border-white/15 text-base text-white focus:outline-none focus:border-amber-400 resize-none">${esc(txtVal)}</textarea>
                             </div>
                             <div class="flex gap-3 pt-2">
-                                <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                                <button type="button" data-action="vote-prev" ${isFirst ? 'disabled' : ''} class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer">←</button>
                                 <button type="button" id="btnPreviaNext" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!canContinue ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
                                     ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
                                 </button>
@@ -3177,7 +3178,7 @@
                             </div>
                         ` : ''}
                         <div class="flex gap-3 pt-2">
-                            <button type="button" data-action="vote-prev" class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 cursor-pointer">←</button>
+                            <button type="button" data-action="vote-prev" ${isFirst ? 'disabled' : ''} class="px-5 py-4 rounded-2xl glass font-bold text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer">←</button>
                             <button type="button" id="btnPreviaNext" data-action="${isLast ? 'submit-previa-votes' : 'vote-next'}" ${!canContinue ? 'disabled' : ''} class="flex-1 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-lg shadow-xl disabled:opacity-40 cursor-pointer">
                                 ${isLast ? 'Guardar votos previos 🚀' : 'Siguiente →'}
                             </button>
@@ -6582,7 +6583,7 @@
                         voteState.sectionBreak = null;
                         renderApp();
                         window.scrollTo(0, 0);
-                    } else if (voteState.step > 0) {
+                    } else if (voteState.step > 1) {
                         voteState.step--;
                         renderApp();
                         window.scrollTo(0, 0);
