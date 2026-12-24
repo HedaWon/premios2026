@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.72';
-        const APP_UPDATED_AT = '24/12/2026 15:24';
+        const APP_VERSION = 'v1.73';
+        const APP_UPDATED_AT = '24/12/2026 15:29';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -1937,6 +1937,20 @@
         }
         function isTextCat(cat) {
             return Boolean(cat && cat.type === 'text');
+        }
+        function getTextPlacement(cat) {
+            if (!cat) return 'before-podium';
+            if (cat.textPlacement === 'in-section' || cat.textPlacement === 'after-podium' || cat.textPlacement === 'before-podium') {
+                return cat.textPlacement;
+            }
+            return 'before-podium';
+        }
+        function isTextInSection(cat) {
+            return isTextCat(cat) && getTextPlacement(cat) === 'in-section';
+        }
+        function isCatShownInSection(cat) {
+            if (!cat || !cat.sectionId) return false;
+            return !isTextCat(cat) || isTextInSection(cat);
         }
         function getPreviaCategories() {
             return (galaConfig.categories || []).filter(c => {
@@ -3264,7 +3278,7 @@
             const sectionOrder = [];
             const mainCats = galaConfig.categories
                 .map((cat, catIdx) => ({ cat, catIdx }))
-                .filter(({ cat }) => Boolean(cat.sectionId) && !isTextCat(cat));
+                .filter(({ cat }) => isCatShownInSection(cat));
 
             mainCats.forEach(({ cat, catIdx }, pos) => {
                 const secId = cat.sectionId || getCatSection(cat);
@@ -3284,6 +3298,9 @@
                     slides.push({ type: 'media-vote', catIdx });
                     slides.push({ type: 'cat-chart', catIdx });
                     slides.push({ type: 'leaderboard', catIdx });
+                } else if (isTextCat(cat)) {
+                    slides.push({ type: 'text-intro', catIdx, inSection: true });
+                    slides.push({ type: 'text-showcase', catIdx, inSection: true });
                 } else {
                     slides.push({ type: 'cat-intro', catIdx });
                     slides.push({ type: 'cat-chart', catIdx });
@@ -3304,9 +3321,9 @@
 
             // Preguntas de texto libre ANTES de los podios
             galaConfig.categories.forEach((cat, catIdx) => {
-                if (cat.sectionId && isTextCat(cat) && cat.textPlacement !== 'after-podium') {
-                    slides.push({ type: 'text-intro', catIdx });
-                    slides.push({ type: 'text-showcase', catIdx });
+                if (cat.sectionId && isTextCat(cat) && getTextPlacement(cat) === 'before-podium') {
+                    slides.push({ type: 'text-intro', catIdx, inSection: false });
+                    slides.push({ type: 'text-showcase', catIdx, inSection: false });
                 }
             });
 
@@ -3318,9 +3335,9 @@
 
             // Preguntas de texto libre DESPUÉS de los podios
             galaConfig.categories.forEach((cat, catIdx) => {
-                if (cat.sectionId && isTextCat(cat) && cat.textPlacement === 'after-podium') {
-                    slides.push({ type: 'text-intro', catIdx });
-                    slides.push({ type: 'text-showcase', catIdx });
+                if (cat.sectionId && isTextCat(cat) && getTextPlacement(cat) === 'after-podium') {
+                    slides.push({ type: 'text-intro', catIdx, inSection: false });
+                    slides.push({ type: 'text-showcase', catIdx, inSection: false });
                 }
             });
 
@@ -3455,7 +3472,7 @@
                     </div>
                 `;
             } else if (slide.type === 'section-intro') {
-                const secCats = galaConfig.categories.filter(c => getCatSection(c) === slide.sectionName);
+                const secCats = galaConfig.categories.filter(c => isCatShownInSection(c) && (c.sectionId || getCatSection(c)) === (slide.sectionId || slide.sectionName));
                 stage.innerHTML = `
                     <div class="text-center w-full max-w-[94vw] xl:max-w-7xl space-y-6 anim-blur-in px-4">
                         <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-200 text-xs font-bold uppercase tracking-[0.28em]">
@@ -3481,9 +3498,27 @@
             } else if (slide.type === 'text-intro') {
                 stopKahootReadPhase();
                 const cat = galaConfig.categories[slide.catIdx];
+                const inSec = Boolean(slide.inSection || isTextInSection(cat));
+                const secId = cat.sectionId || getCatSection(cat);
+                const secCats = galaConfig.categories.filter(c => isCatShownInSection(c) && (c.sectionId || getCatSection(c)) === secId);
+                const posInSec = Math.max(1, secCats.findIndex(c => c.id === cat.id) + 1);
+                const totalInSec = Math.max(1, secCats.length);
                 stage.innerHTML = `
                     ${skipAnim ? '' : renderAnimProps(cat.animation)}
                     <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-6xl space-y-5 ${skipAnim ? '' : catAnimClass(cat)} px-4">
+                        <div class="flex items-center justify-center gap-2 flex-wrap">
+                            <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
+                                ${esc(getCatSection(cat))}
+                            </span>
+                            ${inSec ? `
+                                <span class="inline-block px-4 py-1.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-widest">
+                                    ${esc(getItemLabel(false))} ${posInSec} / ${totalInSec}
+                                </span>
+                                <span class="inline-block px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest bg-slate-500/25 border border-white/25 text-slate-200">
+                                    📋 Votación Previa
+                                </span>
+                            ` : ''}
+                        </div>
                         <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
                         <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient leading-tight break-words">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-lg sm:text-2xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
@@ -3508,7 +3543,7 @@
             } else if (slide.type === 'cat-intro') {
                 const cat = galaConfig.categories[slide.catIdx];
                 const secId = cat.sectionId || getCatSection(cat);
-                const secCats = galaConfig.categories.filter(c => (c.sectionId || getCatSection(c)) === secId);
+                const secCats = galaConfig.categories.filter(c => isCatShownInSection(c) && (c.sectionId || getCatSection(c)) === secId);
                 const posInSec = Math.max(1, secCats.findIndex(c => c.id === cat.id) + 1);
                 const totalInSec = Math.max(1, secCats.length);
                 const isLiveCat = !slide.hideLiveBox && (isMediaCat(cat) || (cat.mode || 'previa') === 'vivo');
@@ -3964,7 +3999,10 @@
             }
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
-                    <div class="text-center shrink-0">
+                    <div class="text-center shrink-0 space-y-1.5">
+                        <span class="inline-block px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-widest">
+                            ${esc(getCatSection(cat))}
+                        </span>
                         <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     </div>
                     <div class="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -5314,10 +5352,11 @@
                 </div>
                 ${isText ? `
                     <div class="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-                        <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">Mostrar al final:</span>
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">Cuándo mostrar:</span>
                         <select data-cat-idx="${i}" data-cat-field="textPlacement" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
-                            <option value="before-podium" ${c.textPlacement !== 'after-podium' ? 'selected' : ''}>Antes de los podios</option>
-                            <option value="after-podium" ${c.textPlacement === 'after-podium' ? 'selected' : ''}>Después de los podios</option>
+                            <option value="in-section" ${getTextPlacement(c) === 'in-section' ? 'selected' : ''}>En su sección</option>
+                            <option value="before-podium" ${getTextPlacement(c) === 'before-podium' ? 'selected' : ''}>Antes de los podios</option>
+                            <option value="after-podium" ${getTextPlacement(c) === 'after-podium' ? 'selected' : ''}>Después de los podios</option>
                         </select>
                     </div>
                 ` : ''}
