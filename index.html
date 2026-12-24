@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.69';
-        const APP_UPDATED_AT = '24/12/2026 14:44';
+        const APP_VERSION = 'v1.70';
+        const APP_UPDATED_AT = '24/12/2026 14:50';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -3495,9 +3495,11 @@
                 stage.innerHTML = renderTextShowcaseView(slide.catIdx);
             } else if (slide.type === 'kahoot-lobby') {
                 stopKahootReadPhase();
-                stage.innerHTML = renderKahootLobbyView(slide.catIdx);
+                const cat = galaConfig.categories[slide.catIdx];
+                stage.innerHTML = renderKahootLobbyView(slide.catIdx, skipAnim);
+                if (!skipAnim && cat) triggerAnimEffects(cat.animation);
             } else if (slide.type === 'kahoot-play') {
-                renderKahootPlayStage(slide.catIdx, skipAnim);
+                renderKahootPlayStage(slide.catIdx);
             } else if (slide.type === 'kahoot-results') {
                 stopKahootReadPhase();
                 stage.innerHTML = renderKahootResultsView(slide.catIdx);
@@ -3987,15 +3989,12 @@
             `;
         }
 
-        function renderKahootLobbyView(catIdx) {
+        function renderKahootLobbyView(catIdx, skipAnim = false) {
             const cat = galaConfig.categories[catIdx];
             const connected = allVotes.filter(v => isLiveClaimActive(v)).map(v => v.voterName);
             return `
-                <div class="stage-props">
-                    <div class="spotlight-beam left"></div>
-                    <div class="spotlight-beam right"></div>
-                </div>
-                <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-6xl space-y-6 anim-zoom-in px-2">
+                ${skipAnim ? '' : renderAnimProps(cat?.animation)}
+                <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-6xl space-y-6 ${skipAnim ? '' : catAnimClass(cat)} px-2">
                     <span class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">
                         ${esc(getCatSection(cat))} · ⏱ ${getKahootTime(cat)}s
                     </span>
@@ -4022,7 +4021,7 @@
             `;
         }
 
-        function renderKahootPlayStage(catIdx, skipAnim = false) {
+        function renderKahootPlayStage(catIdx) {
             const stage = document.getElementById('tvStage');
             const cat = galaConfig.categories[catIdx];
             if (!stage || !cat) return;
@@ -4033,8 +4032,7 @@
                 stopKahootReadPhase();
                 let readLeft = 5;
                 stage.innerHTML = `
-                    ${skipAnim ? '' : renderAnimProps(cat.animation)}
-                    <div class="relative z-10 w-full h-full max-w-[92vw] xl:max-w-6xl flex flex-col items-center justify-center overflow-y-auto py-4 gap-6 text-center ${skipAnim ? '' : catAnimClass(cat)} px-4">
+                    <div class="w-full h-full max-w-[92vw] xl:max-w-6xl flex flex-col items-center justify-center overflow-y-auto py-4 gap-6 text-center anim-zoom-in px-4">
                         <div class="flex justify-center animate-float shrink-0">${catIconHTML(cat, 88)}</div>
                         <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words w-full">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-base sm:text-xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
@@ -4046,7 +4044,6 @@
                         </div>
                     </div>
                 `;
-                if (!skipAnim) triggerAnimEffects(cat.animation);
                 playSound('countdown');
                 kahootReadInterval = setInterval(() => {
                     readLeft--;
