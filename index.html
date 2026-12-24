@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.73';
-        const APP_UPDATED_AT = '24/12/2026 15:29';
+        const APP_VERSION = 'v1.74';
+        const APP_UPDATED_AT = '24/12/2026 15:31';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -937,8 +937,15 @@
 
         const MUSIC_TRACKS = [
             { value: 'gala-groove', label: '🪩 Gala Groove (Animada)' },
+            { value: 'alfombra-roja', label: '🏆 Alfombra Roja (Épica)' },
             { value: 'lounge-elegante', label: '🥂 Lounge Elegante (Suave)' },
+            { value: 'bossa-cocktail', label: '🎷 Bossa Cocktail (Chill)' },
+            { value: 'piano-emotivo', label: '🎹 Piano Emotivo (Nostálgico)' },
             { value: 'fiesta-disco', label: '🎉 Fiesta Disco (Rápida)' },
+            { value: 'funk-show', label: '🕺 Funk TV Show (Groovy)' },
+            { value: 'ritmo-latino', label: '🌴 Ritmo Latino (Verbena)' },
+            { value: 'synthwave-80s', label: '🌆 Synthwave 80s (Neón)' },
+            { value: 'house-club', label: '⚡ Electro Club (Fiesta)' },
             { value: 'suspense-cine', label: '🎬 Suspense Cine (Tensión)' },
             { value: 'arcade-retro', label: '🕹️ Arcade Retro (Divertida)' },
             { value: 'none', label: '🔇 Sin música' }
@@ -1570,6 +1577,213 @@
             } catch (_) {}
         }
         function getTrackStepFn(trackId) {
+            const playNote = (c, freq, start, dur, type = 'sine', vol = 0.12, cutoff = 0, attack = 0.015) => {
+                if (!freq) return;
+                const osc = c.createOscillator();
+                const g = c.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, start);
+                g.gain.setValueAtTime(0.0005, start);
+                g.gain.linearRampToValueAtTime(vol, start + attack);
+                g.gain.exponentialRampToValueAtTime(0.0005, start + dur);
+                if (cutoff > 0) {
+                    const filt = c.createBiquadFilter();
+                    filt.type = 'lowpass';
+                    filt.frequency.setValueAtTime(cutoff, start);
+                    osc.connect(filt); filt.connect(g);
+                } else {
+                    osc.connect(g);
+                }
+                g.connect(bgMasterGain);
+                osc.start(start);
+                osc.stop(start + dur + 0.03);
+            };
+            const playKick = (c, start, vol = 0.28) => {
+                const osc = c.createOscillator();
+                const g = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(135, start);
+                osc.frequency.exponentialRampToValueAtTime(42, start + 0.14);
+                g.gain.setValueAtTime(vol, start);
+                g.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+                osc.connect(g); g.connect(bgMasterGain);
+                osc.start(start); osc.stop(start + 0.2);
+            };
+            const playNoiseHit = (c, start, dur = 0.04, hpFreq = 6500, vol = 0.07) => {
+                const buf = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate * dur)), c.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (data.length * 0.25));
+                const src = c.createBufferSource();
+                src.buffer = buf;
+                const hp = c.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = hpFreq;
+                const g = c.createGain();
+                g.gain.value = vol;
+                src.connect(hp); hp.connect(g); g.connect(bgMasterGain);
+                src.start(start);
+            };
+
+            if (trackId === 'alfombra-roja') {
+                const chords = [
+                    [130.81, 261.63, 329.63, 392.00],
+                    [196.00, 293.66, 392.00, 493.88],
+                    [220.00, 261.63, 329.63, 440.00],
+                    [174.61, 261.63, 349.23, 440.00]
+                ];
+                const harp = [523.25, 659.25, 783.99, 1046.50, 783.99, 659.25, 587.33, 783.99];
+                return {
+                    ms: 420,
+                    fn: (c, step) => {
+                        const idx = step % 16;
+                        const now = c.currentTime;
+                        if (idx % 4 === 0) {
+                            const ch = chords[Math.floor(idx / 4) % chords.length];
+                            ch.forEach((f, i) => playNote(c, f, now + i * 0.03, 1.55, 'sawtooth', 0.055, 780, 0.12));
+                            playKick(c, now, 0.2);
+                        }
+                        if (idx % 2 === 0) {
+                            playNote(c, harp[(idx / 2) % harp.length], now, 0.55, 'triangle', 0.09, 2200, 0.01);
+                        }
+                        if (idx === 14 || idx === 15) {
+                            playNoiseHit(c, now, 0.06, 2800, 0.06);
+                        }
+                    }
+                };
+            }
+            if (trackId === 'synthwave-80s') {
+                const bass = [
+                    110.00, 110.00, 110.00, 110.00, 87.31, 87.31, 87.31, 87.31,
+                    130.81, 130.81, 130.81, 130.81, 98.00, 98.00, 98.00, 110.00
+                ];
+                const lead = [659.25, 0, 523.25, 587.33, 659.25, 0, 698.46, 659.25, 523.25, 0, 783.99, 659.25, 587.33, 0, 493.88, 523.25];
+                const pads = [
+                    [220.00, 261.63, 329.63],
+                    [174.61, 220.00, 261.63],
+                    [261.63, 329.63, 392.00],
+                    [196.00, 246.94, 293.66]
+                ];
+                return {
+                    ms: 235,
+                    fn: (c, step) => {
+                        const idx = step % 16;
+                        const now = c.currentTime;
+                        playNote(c, bass[idx], now, 0.2, 'sawtooth', 0.14, 480, 0.01);
+                        if (idx % 4 === 0) {
+                            playKick(c, now, 0.25);
+                            pads[Math.floor(idx / 4)].forEach(f => playNote(c, f, now, 0.9, 'triangle', 0.055, 1100, 0.08));
+                        }
+                        if (idx % 4 === 2) playNoiseHit(c, now, 0.09, 1800, 0.085);
+                        if (lead[idx]) playNote(c, lead[idx], now, 0.22, 'sawtooth', 0.065, 1900, 0.012);
+                    }
+                };
+            }
+            if (trackId === 'bossa-cocktail') {
+                const prog = [
+                    { b: 130.81, b5: 196.00, ch: [261.63, 329.63, 392.00, 493.88] },
+                    { b: 110.00, b5: 164.81, ch: [220.00, 277.18, 329.63, 392.00] },
+                    { b: 146.83, b5: 220.00, ch: [261.63, 293.66, 349.23, 440.00] },
+                    { b: 196.00, b5: 146.83, ch: [246.94, 293.66, 349.23, 440.00] }
+                ];
+                const claveSteps = new Set([0, 3, 6, 10, 12]);
+                return {
+                    ms: 225,
+                    fn: (c, step) => {
+                        const bar = Math.floor(step / 16) % prog.length;
+                        const idx = step % 16;
+                        const p = prog[bar];
+                        const now = c.currentTime;
+                        if (idx === 0 || idx === 6) playNote(c, p.b, now, 0.42, 'sine', 0.22, 360, 0.015);
+                        if (idx === 8 || idx === 14) playNote(c, p.b5, now, 0.36, 'sine', 0.19, 360, 0.015);
+                        if (claveSteps.has(idx)) {
+                            p.ch.forEach((f, i) => playNote(c, f, now + i * 0.012, 0.38, 'triangle', 0.055, 1300, 0.012));
+                        }
+                        if (idx % 2 === 0) playNoiseHit(c, now, 0.028, 7200, idx % 4 === 0 ? 0.045 : 0.025);
+                    }
+                };
+            }
+            if (trackId === 'ritmo-latino') {
+                const bass = [196.00, 0, 0, 246.94, 0, 0, 293.66, 0, 146.83, 0, 0, 196.00, 0, 0, 220.00, 0];
+                const marimba = [783.99, 0, 659.25, 783.99, 0, 880.00, 783.99, 659.25, 587.33, 0, 659.25, 783.99, 0, 659.25, 587.33, 493.88];
+                return {
+                    ms: 215,
+                    fn: (c, step) => {
+                        const idx = step % 16;
+                        const now = c.currentTime;
+                        if (bass[idx]) playNote(c, bass[idx], now, 0.3, 'triangle', 0.21, 460, 0.01);
+                        if (marimba[idx]) {
+                            playNote(c, marimba[idx], now, 0.19, 'sine', 0.13, 0, 0.008);
+                            playNote(c, marimba[idx] * 2, now, 0.09, 'sine', 0.035, 0, 0.005);
+                        }
+                        if (idx === 0 || idx === 6 || idx === 8 || idx === 14) playKick(c, now, 0.2);
+                        if (idx % 2 === 1) playNoiseHit(c, now, 0.025, 6800, 0.055);
+                    }
+                };
+            }
+            if (trackId === 'house-club') {
+                const chords = [
+                    [329.63, 392.00, 493.88],
+                    [261.63, 329.63, 392.00],
+                    [392.00, 493.88, 587.33],
+                    [293.66, 369.99, 440.00]
+                ];
+                const bassRoots = [82.41, 65.41, 98.00, 73.42];
+                return {
+                    ms: 235,
+                    fn: (c, step) => {
+                        const idx = step % 16;
+                        const bar = Math.floor(idx / 4);
+                        const now = c.currentTime;
+                        if (idx % 2 === 0) playKick(c, now, 0.28);
+                        if (idx % 2 === 1) {
+                            playNote(c, bassRoots[bar] * 2, now, 0.21, 'sawtooth', 0.16, 520, 0.01);
+                            playNoiseHit(c, now, 0.055, 6200, 0.07);
+                        }
+                        if (idx % 4 === 0 || idx % 4 === 3) {
+                            chords[bar].forEach(f => playNote(c, f, now, 0.24, 'triangle', 0.075, 1800, 0.01));
+                        }
+                    }
+                };
+            }
+            if (trackId === 'piano-emotivo') {
+                const arp = [
+                    261.63, 329.63, 392.00, 523.25, 392.00, 329.63,
+                    246.94, 293.66, 392.00, 493.88, 392.00, 293.66,
+                    220.00, 261.63, 329.63, 440.00, 329.63, 261.63,
+                    174.61, 220.00, 261.63, 349.23, 261.63, 220.00
+                ];
+                const lows = [130.81, 123.47, 110.00, 87.31];
+                return {
+                    ms: 360,
+                    fn: (c, step) => {
+                        const idx = step % 24;
+                        const now = c.currentTime;
+                        if (idx % 6 === 0) {
+                            playNote(c, lows[Math.floor(idx / 6)], now, 2.0, 'sine', 0.15, 500, 0.05);
+                        }
+                        playNote(c, arp[idx], now, 0.85, 'sine', 0.12, 0, 0.015);
+                        playNote(c, arp[idx] * 2, now, 0.35, 'triangle', 0.025, 1600, 0.015);
+                    }
+                };
+            }
+            if (trackId === 'funk-show') {
+                const bass = [82.41, 0, 164.81, 146.83, 0, 82.41, 123.47, 146.83, 82.41, 0, 164.81, 196.00, 146.83, 0, 123.47, 110.00];
+                const stab = [0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0];
+                return {
+                    ms: 215,
+                    fn: (c, step) => {
+                        const idx = step % 16;
+                        const now = c.currentTime;
+                        if (bass[idx]) playNote(c, bass[idx], now, 0.19, 'sawtooth', 0.17, 680, 0.008);
+                        if (idx % 4 === 0) playKick(c, now, 0.24);
+                        if (idx % 4 === 2) playNoiseHit(c, now, 0.075, 2200, 0.09);
+                        if (idx % 2 === 1) playNoiseHit(c, now, 0.022, 7500, 0.045);
+                        if (stab[idx]) {
+                            [329.63, 392.00, 493.88, 587.33].forEach(f => playNote(c, f, now, 0.14, 'square', 0.032, 1650, 0.006));
+                        }
+                    }
+                };
+            }
             if (trackId === 'lounge-elegante') {
                 const chords = [
                     [261.63, 329.63, 392.00, 493.88],
