@@ -188,7 +188,7 @@
         .podium-step-3 { opacity: 0; animation: podiumRise 0.8s 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .podium-step-2 { opacity: 0; animation: podiumRise 0.8s 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .podium-step-1 { opacity: 0; animation: podiumRise 0.9s 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .podium-crown { opacity: 0; animation: crownDrop 0.75s 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, floatSlow 3.4s 2.6s ease-in-out infinite; }
+        .podium-crown { opacity: 0; z-index: 30; animation: crownDrop 0.75s 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, floatSlow 3.4s 2.6s ease-in-out infinite; }
         .podium-details { opacity: 0; animation: fadeUp 0.7s 2.0s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
         .podium-block {
             position: relative;
@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.74';
-        const APP_UPDATED_AT = '24/12/2026 15:31';
+        const APP_VERSION = 'v1.75';
+        const APP_UPDATED_AT = '24/12/2026 15:34';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -4573,8 +4573,8 @@
                             ${p2 ? `
                             <div class="podium-step-2 flex-1 max-w-[240px] text-center">
                                 <div class="mb-2.5 flex justify-center relative">
-                                    <span class="absolute -top-7 text-3xl drop-shadow">🥈</span>
                                     ${avatarHTML(p2.name, 94, '#e2e8f0')}
+                                    <span class="absolute -top-7 z-20 pointer-events-none text-3xl drop-shadow">🥈</span>
                                 </div>
                                 <div class="font-gala text-lg sm:text-2xl font-bold text-white truncate px-1">${esc(p2.name)}</div>
                                 <div class="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-slate-200/15 border border-slate-300/35 text-xs text-slate-100 font-bold mb-3 mt-1 font-nums">${p2.wins} ${p2.wins === 1 ? 'victoria' : 'victorias'} 🏆${p2.sectionWins > 0 ? ` · ${p2.sectionWins} sec.` : ''}</div>
@@ -4586,8 +4586,8 @@
                             ${p1 ? `
                             <div class="podium-step-1 flex-1 max-w-[285px] text-center">
                                 <div class="relative mb-3 flex justify-center">
-                                    <span class="podium-crown absolute -top-12 text-5xl sm:text-6xl drop-shadow-2xl">👑</span>
-                                    <div class="winner-halo rounded-full">${avatarHTML(p1.name, 132, '#F5C542')}</div>
+                                    <div class="winner-halo z-10 rounded-full">${avatarHTML(p1.name, 132, '#F5C542')}</div>
+                                    <span class="podium-crown absolute -top-12 z-30 pointer-events-none text-5xl sm:text-6xl drop-shadow-2xl">👑</span>
                                 </div>
                                 <div class="inline-block px-3.5 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/60 text-[10px] font-extrabold uppercase tracking-[0.22em] text-amber-200 mb-1">Campeón/a</div>
                                 <div class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient truncate px-1">${esc(p1.name)}</div>
@@ -4600,8 +4600,8 @@
                             ${p3 ? `
                             <div class="podium-step-3 flex-1 max-w-[240px] text-center">
                                 <div class="mb-2.5 flex justify-center relative">
-                                    <span class="absolute -top-7 text-3xl drop-shadow">🥉</span>
                                     ${avatarHTML(p3.name, 86, '#fb923c')}
+                                    <span class="absolute -top-7 z-20 pointer-events-none text-3xl drop-shadow">🥉</span>
                                 </div>
                                 <div class="font-gala text-lg sm:text-2xl font-bold text-white truncate px-1">${esc(p3.name)}</div>
                                 <div class="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-orange-400/15 border border-orange-300/35 text-xs text-orange-100 font-bold mb-3 mt-1 font-nums">${p3.wins} ${p3.wins === 1 ? 'victoria' : 'victorias'} 🏆${p3.sectionWins > 0 ? ` · ${p3.sectionWins} sec.` : ''}</div>
@@ -4666,8 +4666,8 @@
                             ${p2 ? `
                             <div class="podium-step-2 flex-1 max-w-[240px] text-center">
                                 <div class="mb-2.5 flex justify-center relative">
-                                    <span class="absolute -top-7 text-3xl drop-shadow">🥈</span>
                                     ${avatarHTML(p2.name, 94, '#38bdf8')}
+                                    <span class="absolute -top-7 z-20 pointer-events-none text-3xl drop-shadow">🥈</span>
                                 </div>
                                 <div class="font-gala text-lg sm:text-2xl font-bold text-white truncate px-1">${esc(p2.name)}</div>
                                 <div class="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/40 text-xs text-sky-100 font-bold mb-3 mt-1 font-nums">⚡ ${p2.points} pts · ${p2.correct} ${p2.correct === 1 ? 'acierto' : 'aciertos'}</div>
@@ -4679,8 +4679,8 @@
                             ${p1 ? `
                             <div class="podium-step-1 flex-1 max-w-[285px] text-center">
                                 <div class="relative mb-3 flex justify-center">
-                                    <span class="podium-crown absolute -top-12 text-5xl sm:text-6xl drop-shadow-2xl">👑</span>
-                                    <div class="winner-halo kahoot-halo rounded-full">${avatarHTML(p1.name, 132, '#A584F2')}</div>
+                                    <div class="winner-halo kahoot-halo z-10 rounded-full">${avatarHTML(p1.name, 132, '#A584F2')}</div>
+                                    <span class="podium-crown absolute -top-12 z-30 pointer-events-none text-5xl sm:text-6xl drop-shadow-2xl">👑</span>
                                 </div>
                                 <div class="inline-block px-3.5 py-0.5 rounded-full bg-violet-500/35 border border-violet-300/60 text-[10px] font-extrabold uppercase tracking-[0.22em] text-violet-100 mb-1">Campeón/a Kahoot</div>
                                 <div class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient truncate px-1">${esc(p1.name)}</div>
@@ -4693,8 +4693,8 @@
                             ${p3 ? `
                             <div class="podium-step-3 flex-1 max-w-[240px] text-center">
                                 <div class="mb-2.5 flex justify-center relative">
-                                    <span class="absolute -top-7 text-3xl drop-shadow">🥉</span>
                                     ${avatarHTML(p3.name, 86, '#f472b6')}
+                                    <span class="absolute -top-7 z-20 pointer-events-none text-3xl drop-shadow">🥉</span>
                                 </div>
                                 <div class="font-gala text-lg sm:text-2xl font-bold text-white truncate px-1">${esc(p3.name)}</div>
                                 <div class="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-pink-400/15 border border-pink-300/40 text-xs text-pink-100 font-bold mb-3 mt-1 font-nums">⚡ ${p3.points} pts · ${p3.correct} ${p3.correct === 1 ? 'acierto' : 'aciertos'}</div>
