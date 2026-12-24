@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.70';
-        const APP_UPDATED_AT = '24/12/2026 14:50';
+        const APP_VERSION = 'v1.71';
+        const APP_UPDATED_AT = '24/12/2026 14:53';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2768,7 +2768,7 @@
                             <div class="text-center">
                                 <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
                                     <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
-                                        Previa ${voteState.step} de ${previaCats.length}
+                                        ${esc(getItemLabel(false))} ${voteState.step} de ${previaCats.length}
                                     </span>
                                     <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
                                         ${esc(getCatSection(cat))}
@@ -2817,7 +2817,7 @@
                             <div class="text-center">
                                 <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
                                     <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
-                                        Previa ${voteState.step} de ${previaCats.length}
+                                        ${esc(getItemLabel(false))} ${voteState.step} de ${previaCats.length}
                                     </span>
                                     <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
                                         ${esc(getCatSection(cat))}
@@ -2848,7 +2848,7 @@
                         <div class="text-center">
                             <div class="flex items-center justify-center gap-2 flex-wrap mb-3">
                                 <span class="inline-block px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-bold uppercase tracking-wider">
-                                    Previa ${voteState.step} de ${previaCats.length}
+                                    ${esc(getItemLabel(false))} ${voteState.step} de ${previaCats.length}
                                 </span>
                                 <span class="inline-block px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold uppercase tracking-wider">
                                     ${esc(getCatSection(cat))}
