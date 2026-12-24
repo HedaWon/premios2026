@@ -43,7 +43,14 @@
             margin: 0;
         }
 
-        .font-gala { font-family: 'Playfair Display', serif; }
+        .font-gala {
+            font-family: 'Playfair Display', serif;
+            font-variant-numeric: lining-nums tabular-nums;
+        }
+        .font-nums {
+            font-family: 'Inter', system-ui, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
 
         .glass {
             background: rgba(15, 23, 42, 0.72);
@@ -675,8 +682,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.62';
-        const APP_UPDATED_AT = '24/12/2026 14:13';
+        const APP_VERSION = 'v1.63';
+        const APP_UPDATED_AT = '24/12/2026 14:21';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2424,7 +2431,7 @@
                         ${remMs !== null ? `
                             <div class="glass-gold rounded-2xl px-4 py-3 text-center space-y-1">
                                 <div class="text-[11px] uppercase tracking-widest font-bold text-amber-200">⏳ Tiempo restante para votar</div>
-                                <div id="previaCountdownVal" class="font-gala text-2xl sm:text-3xl font-black text-white tracking-wide">${formatCountdownMs(remMs)}</div>
+                                <div id="previaCountdownVal" class="font-nums text-2xl sm:text-3xl font-black text-white tracking-wider">${formatCountdownMs(remMs)}</div>
                             </div>
                         ` : ''}
                         ${voteState.conflictName ? `
@@ -3701,7 +3708,7 @@
                         <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words w-full">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-base sm:text-xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
                         <div class="w-full max-w-md mx-auto space-y-2 pt-2 shrink-0">
-                            <div id="kahootReadCount" class="font-gala text-5xl font-black text-amber-300">${readLeft}</div>
+                            <div id="kahootReadCount" class="font-nums text-5xl font-black text-amber-300">${readLeft}</div>
                             <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
                                 <div id="kahootReadBar" class="h-full bg-gradient-to-r from-violet-500 to-amber-400 transition-all duration-1000" style="width:100%"></div>
                             </div>
@@ -3737,7 +3744,7 @@
                             </div>
                             <div class="flex items-center gap-2.5 shrink-0">
                                 <span id="liveVotedCountBadge" class="px-3 py-1.5 rounded-xl bg-black/35 text-xs sm:text-sm font-bold text-amber-200">${answeredCount} ${answeredCount === 1 ? 'respuesta' : 'respuestas'}</span>
-                                <span class="px-3.5 py-1.5 rounded-xl glass-gold font-gala text-xl sm:text-2xl font-black text-amber-200 live-timer-value">${remSec}s</span>
+                                <span class="px-3.5 py-1.5 rounded-xl glass-gold font-nums text-xl sm:text-2xl font-black text-amber-200 live-timer-value">${remSec}s</span>
                                 <button type="button" data-action="close-live" class="px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs sm:text-sm cursor-pointer">⏹ Cerrar</button>
                             </div>
                         </div>
