@@ -530,6 +530,14 @@
                         <input id="edItemLabel" type="text" placeholder="Ej. Categoría, Premio, Pregunta..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
                     </div>
                 </div>
+                <div>
+                    <label for="edPreviaDeadline" class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1.5">Fecha y hora límite de la votación previa (opcional)</label>
+                    <div class="flex items-center gap-2">
+                        <input id="edPreviaDeadline" type="datetime-local" class="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+                        <button type="button" id="btnClearPreviaDeadline" class="px-3 py-2.5 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-slate-300 cursor-pointer shrink-0">✕ Sin límite</button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Al llegar a esta fecha, las votaciones previas se cerrarán automáticamente.</p>
+                </div>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <div>
@@ -667,8 +675,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.61';
-        const APP_UPDATED_AT = '23/12/2026 17:17';
+        const APP_VERSION = 'v1.62';
+        const APP_UPDATED_AT = '24/12/2026 14:13';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -723,6 +731,7 @@
             galaIcon: "★",
             galaIconImage: "",
             itemLabel: "Categoría",
+            previaDeadline: "",
             friends: ["Carla", "Joan"],
             sections: [
                 { id: "sec_1", name: "Previa · Calentamiento" },
@@ -783,6 +792,7 @@
         let slides = [];
         let currentSlide = 0;
         let liveTimerInterval = null;
+        let previaDeadlineInterval = null;
         let lastTickSec = null;
         let soundEnabled = (() => {
             try { return localStorage.getItem('galaSound_' + appId) !== '0'; } catch (_) { return true; }
@@ -2047,11 +2057,57 @@
             `;
         }
 
+        function getPreviaDeadlineMs() {
+            const raw = String(galaConfig?.previaDeadline || '').trim();
+            if (!raw) return null;
+            const ms = Date.parse(raw);
+            return Number.isFinite(ms) ? ms : null;
+        }
+        function isPreviaClosed() {
+            const ms = getPreviaDeadlineMs();
+            return ms !== null && Date.now() >= ms;
+        }
+        function formatCountdownMs(remMs) {
+            const totalSec = Math.max(0, Math.floor(remMs / 1000));
+            const d = Math.floor(totalSec / 86400);
+            const h = Math.floor((totalSec % 86400) / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            const pad = n => String(n).padStart(2, '0');
+            return d > 0 ? `${d}d ${pad(h)}h ${pad(m)}m ${pad(s)}s` : `${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+        }
+        function stopPreviaDeadlineTicker() {
+            if (previaDeadlineInterval) {
+                clearInterval(previaDeadlineInterval);
+                previaDeadlineInterval = null;
+            }
+        }
+        function startPreviaDeadlineTicker() {
+            stopPreviaDeadlineTicker();
+            const deadlineMs = getPreviaDeadlineMs();
+            if (!deadlineMs || currentMode !== 'previa') return;
+            previaDeadlineInterval = setInterval(() => {
+                if (currentMode !== 'previa') { stopPreviaDeadlineTicker(); return; }
+                const rem = deadlineMs - Date.now();
+                const el = document.getElementById('previaCountdownVal');
+                if (rem <= 0) {
+                    stopPreviaDeadlineTicker();
+                    renderApp();
+                } else if (el) {
+                    el.textContent = formatCountdownMs(rem);
+                }
+            }, 1000);
+        }
+
         function renderApp() {
             const root = document.getElementById('appRoot');
             if (!root) return;
+            if (currentMode !== 'previa') stopPreviaDeadlineTicker();
             if (currentMode === 'landing') root.innerHTML = renderLanding();
-            else if (isVoterMode()) root.innerHTML = renderVoterView();
+            else if (isVoterMode()) {
+                root.innerHTML = renderVoterView();
+                if (currentMode === 'previa') startPreviaDeadlineTicker();
+            }
             else if (!canUseAdminTools()) root.innerHTML = renderAdminGate();
             else {
                 root.innerHTML = renderTVShell();
@@ -2202,8 +2258,21 @@
 
             let bodyHTML = '';
 
-            // Si hay una pregunta EN VIVO abierta y el usuario ya eligió quién es -> mostrarla al instante
-            if (voteState.voterName && activeLiveCat && currentMode !== 'previa') {
+            // Si la votación previa está cerrada por fecha límite
+            if (currentMode === 'previa' && isPreviaClosed()) {
+                bodyHTML = `
+                    <div class="text-center space-y-6 py-8 animate-in">
+                        <div class="w-20 h-20 rounded-full bg-rose-500/20 border border-rose-400/40 mx-auto flex items-center justify-center text-4xl">🔒</div>
+                        <h2 class="font-gala text-3xl font-bold text-gold-gradient">Votación previa cerrada</h2>
+                        <p class="text-slate-200 text-sm sm:text-base max-w-md mx-auto">
+                            El plazo para votar en la encuesta previa ha finalizado. ¡Nos vemos en la gala en directo!
+                        </p>
+                        <button type="button" data-action="go-mode" data-mode="landing" class="px-6 py-3.5 rounded-2xl glass hover:bg-white/15 text-sm font-bold text-amber-200 cursor-pointer">
+                            ← Volver al inicio
+                        </button>
+                    </div>
+                `;
+            } else if (voteState.voterName && activeLiveCat && currentMode !== 'previa') {
                 const voterDoc = allVotes.find(v => v.voterName === voteState.voterName);
                 const remSec = liveState.endsAt ? Math.max(0, Math.ceil((liveState.endsAt - Date.now()) / 1000)) : null;
 
@@ -2343,6 +2412,8 @@
                     voteState.conflictName = voteState.voterName;
                     voteState.voterName = '';
                 }
+                const deadlineMs = currentMode === 'previa' ? getPreviaDeadlineMs() : null;
+                const remMs = deadlineMs ? Math.max(0, deadlineMs - Date.now()) : null;
                 bodyHTML = `
                     <div class="space-y-6 animate-in">
                         <div class="text-center">
@@ -2350,6 +2421,12 @@
                             <h2 class="font-gala text-3xl font-bold text-gold-gradient">¿Quién eres?</h2>
                             <p class="text-sm text-slate-300 mt-1">Selecciona tu nombre para entrar en la gala.</p>
                         </div>
+                        ${remMs !== null ? `
+                            <div class="glass-gold rounded-2xl px-4 py-3 text-center space-y-1">
+                                <div class="text-[11px] uppercase tracking-widest font-bold text-amber-200">⏳ Tiempo restante para votar</div>
+                                <div id="previaCountdownVal" class="font-gala text-2xl sm:text-3xl font-black text-white tracking-wide">${formatCountdownMs(remMs)}</div>
+                            </div>
+                        ` : ''}
                         ${voteState.conflictName ? `
                             <div class="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/45 text-rose-100 text-xs sm:text-sm font-semibold text-center">
                                 🔒 <strong>${esc(voteState.conflictName)}</strong> ya ha sido elegido por otra persona. Selecciona otro nombre disponible.
@@ -2792,6 +2869,11 @@
         });
 
         async function submitPreviaVotes() {
+            if (currentMode === 'previa' && isPreviaClosed()) {
+                renderApp();
+                showToast("🔒 El plazo de votación previa ha finalizado");
+                return;
+            }
             const existing = getVoterDoc(voteState.voterName);
             const cleanedJust = { ...(existing?.justifications || {}) };
             Object.entries(voteState.justifications || {}).forEach(([cid, j]) => {
@@ -4530,6 +4612,8 @@
             document.getElementById('edTitle').value = editorDraft.title;
             document.getElementById('edSub').value = editorDraft.subtitle;
             document.getElementById('edItemLabel').value = editorDraft.itemLabel || 'Categoría';
+            const dlEl = document.getElementById('edPreviaDeadline');
+            if (dlEl) dlEl.value = editorDraft.previaDeadline || '';
             renderEdGalaIcon();
             updateEdItemLabels();
             renderEdFriends();
@@ -5035,6 +5119,7 @@
             editorDraft.title = document.getElementById('edTitle').value.trim() || DEFAULT_CONFIG.title;
             editorDraft.subtitle = document.getElementById('edSub').value.trim();
             editorDraft.itemLabel = document.getElementById('edItemLabel')?.value.trim() || 'Categoría';
+            editorDraft.previaDeadline = document.getElementById('edPreviaDeadline')?.value.trim() || '';
             const list = (editorDraft.friends || []).map(s => String(s || '').trim()).filter(Boolean);
             const uniqueList = [...new Set(list)];
             if (uniqueList.length) editorDraft.friends = uniqueList;
@@ -6060,6 +6145,11 @@
                         renderEdGalaIcon();
                     }
                 });
+            });
+            document.getElementById('btnClearPreviaDeadline')?.addEventListener('click', () => {
+                const dlEl = document.getElementById('edPreviaDeadline');
+                if (dlEl) dlEl.value = '';
+                if (editorDraft) editorDraft.previaDeadline = '';
             });
             document.getElementById('edItemLabel')?.addEventListener('input', (e) => {
                 if (!editorDraft) return;
