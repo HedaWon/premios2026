@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.81';
-        const APP_UPDATED_AT = '24/12/2026 16:22';
+        const APP_VERSION = 'v1.82';
+        const APP_UPDATED_AT = '24/12/2026 16:30';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -2961,9 +2961,14 @@
                                         <label for="liveJustText" class="text-xs font-bold uppercase tracking-wider text-amber-200">
                                             💬 Justificación ${jMode === 'required' ? '(obligatoria)' : '(opcional)'}
                                         </label>
-                                        <button type="button" id="btnToggleLiveAnon" data-action="toggle-live-anon" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${liveJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
-                                            ${liveJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
-                                        </button>
+                                        ${activeLiveCat.justAuthorMode === 'anonymous'
+                                            ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-violet-500/30 border border-violet-400/40 text-violet-200">🕵️ Anónima</span>`
+                                            : (activeLiveCat.justAuthorMode === 'named' ? '' : `
+                                                <button type="button" id="btnToggleLiveAnon" data-action="toggle-live-anon" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${liveJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
+                                                    ${liveJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
+                                                </button>
+                                            `)
+                                        }
                                     </div>
                                     <textarea id="liveJustText" rows="3" placeholder="Explica por qué votas a ${esc(pick || 'esta persona')}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(liveJ.text || '')}</textarea>
                                 </div>
@@ -3171,9 +3176,14 @@
                                     <label for="previaJustText" class="text-xs font-bold uppercase tracking-wider text-amber-200">
                                         💬 Justificación ${jMode === 'required' ? '(obligatoria)' : '(opcional)'}
                                     </label>
-                                    <button type="button" id="btnTogglePreviaAnon" data-action="toggle-previa-anon" data-cat="${esc(cat.id)}" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${curJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
-                                        ${curJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
-                                    </button>
+                                    ${cat.justAuthorMode === 'anonymous'
+                                        ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-violet-500/30 border border-violet-400/40 text-violet-200">🕵️ Anónima</span>`
+                                        : (cat.justAuthorMode === 'named' ? '' : `
+                                            <button type="button" id="btnTogglePreviaAnon" data-action="toggle-previa-anon" data-cat="${esc(cat.id)}" class="px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${curJ.anonymous ? 'bg-violet-500 text-white' : 'glass text-slate-300 hover:bg-white/15'}">
+                                                ${curJ.anonymous ? '🕵️ Anónima: SÍ' : '🕵️ Hacer anónima'}
+                                            </button>
+                                        `)
+                                    }
                                 </div>
                                 <textarea id="previaJustText" data-previa-just-cat="${esc(cat.id)}" rows="3" placeholder="Explica por qué votas a ${esc(currentPick || 'esta persona')}..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400 resize-none">${esc(curJ.text || '')}</textarea>
                             </div>
@@ -4287,15 +4297,8 @@
             `;
         }
 
-        function renderTextShowcaseView(catIdx) {
-            const cat = galaConfig.categories[catIdx];
-            if (!cat) return '';
-            const items = allVotes
-                .filter(v => v.textAnswers && String(v.textAnswers[cat.id] || '').trim())
-                .map(v => ({ voterName: v.voterName, text: String(v.textAnswers[cat.id]).trim() }))
-                .sort((a, b) => a.text.length - b.text.length);
-            const isAnon = cat.textAuthorMode === 'anonymous';
-            const cols = [1, 2, 3, 4].includes(Number(cat.textColumns)) ? Number(cat.textColumns) : 2;
+        function getCardGridLayout(rawCols, total) {
+            const cols = [1, 2, 3, 4].includes(Number(rawCols)) ? Number(rawCols) : 2;
             const gridCls = cols === 1
                 ? 'grid-cols-1 max-w-4xl mx-auto'
                 : (cols === 3
@@ -4303,7 +4306,6 @@
                     : (cols === 4 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 md:grid-cols-2'));
             const cardPad = cols === 4 ? 'p-4' : (cols === 3 ? 'p-4 sm:p-5' : (cols === 1 ? 'p-6' : 'p-5'));
             const textCls = cols >= 3 ? 'text-sm sm:text-base' : (cols === 1 ? 'text-lg sm:text-xl' : 'text-base sm:text-lg');
-            const total = items.length;
             const rem = total % cols;
             const getSpanCls = (idx) => {
                 if (cols === 1 || rem === 0) return '';
@@ -4320,6 +4322,19 @@
                 }
                 return '';
             };
+            return { cols, gridCls, cardPad, textCls, getSpanCls };
+        }
+
+        function renderTextShowcaseView(catIdx) {
+            const cat = galaConfig.categories[catIdx];
+            if (!cat) return '';
+            const items = allVotes
+                .filter(v => v.textAnswers && String(v.textAnswers[cat.id] || '').trim())
+                .map(v => ({ voterName: v.voterName, text: String(v.textAnswers[cat.id]).trim() }))
+                .sort((a, b) => a.text.length - b.text.length);
+            const isAnon = cat.textAuthorMode === 'anonymous';
+            const total = items.length;
+            const { cols, gridCls, cardPad, textCls, getSpanCls } = getCardGridLayout(cat.textColumns, total);
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
                     <div class="text-center shrink-0 space-y-1.5">
@@ -4519,9 +4534,10 @@
                     anonymous: Boolean(v.justifications[cat.id].anonymous)
                 }));
 
-            // Ordenar de menor a mayor longitud para emparejar alturas y dejar siempre la más larga al final (a ancho completo si son impares)
+            // Ordenar de menor a mayor longitud para emparejar alturas y dejar siempre la más larga al final
             const items = [...rawItems].sort((a, b) => a.text.length - b.text.length);
-            const isOdd = items.length % 2 === 1;
+            const { cols, gridCls, cardPad, textCls, getSpanCls } = getCardGridLayout(cat.justColumns, items.length);
+            const authorMode = cat.justAuthorMode || 'voter';
 
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
@@ -4531,25 +4547,25 @@
                     </div>
                     <div class="flex-1 min-h-0 overflow-y-auto pr-1">
                         ${items.length > 0 ? `
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                            <div class="grid ${gridCls} gap-4 items-stretch">
                                 ${items.map((it, idx) => {
-                                    const fullWidth = isOdd && idx === items.length - 1;
+                                    const showAnon = authorMode === 'anonymous' || (authorMode !== 'named' && it.anonymous);
                                     return `
-                                    <div class="glass rounded-3xl p-5 space-y-3 border border-white/15 flex flex-col justify-between h-full min-w-0 ${fullWidth ? 'md:col-span-2' : ''}">
+                                    <div class="glass rounded-3xl ${cardPad} space-y-3 border border-white/15 flex flex-col justify-between h-full min-w-0 ${getSpanCls(idx)}">
                                         <div class="flex items-center justify-between gap-2 flex-wrap">
                                             <div class="flex items-center gap-2.5 min-w-0">
-                                                ${it.anonymous
-                                                    ? `<span class="w-10 h-10 rounded-full bg-violet-500/25 border border-violet-400/45 flex items-center justify-center text-lg shrink-0">🕵️</span>
+                                                ${showAnon
+                                                    ? `<span class="w-9 h-9 rounded-full bg-violet-500/25 border border-violet-400/45 flex items-center justify-center text-base shrink-0">🕵️</span>
                                                        <span class="font-bold text-sm text-violet-200">Anónimo</span>`
-                                                    : `${avatarHTML(it.voterName, 40, getFriendColor(it.voterName).main)}
+                                                    : `${avatarHTML(it.voterName, cols >= 3 ? 36 : 40, getFriendColor(it.voterName).main)}
                                                        <span class="font-bold text-sm text-white truncate">${esc(it.voterName)}</span>`
                                                 }
                                             </div>
-                                            <span class="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-xs text-amber-200 font-bold inline-flex items-center gap-1.5 shrink-0">
+                                            <span class="px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-xs text-amber-200 font-bold inline-flex items-center gap-1.5 shrink-0">
                                                 Votó a: ${avatarHTML(it.votedFor, 20, '#F5C542')} ${esc(it.votedFor)}
                                             </span>
                                         </div>
-                                        <p class="text-base sm:text-lg text-slate-100 leading-relaxed italic break-words whitespace-pre-wrap flex-1">“${esc(it.text)}”</p>
+                                        <p class="${textCls} text-slate-100 leading-relaxed italic break-words whitespace-pre-wrap flex-1">“${esc(it.text)}”</p>
                                     </div>
                                 `;
                                 }).join('')}
@@ -5727,14 +5743,33 @@
                 ` : (!isText ? `
                     <div class="flex flex-wrap items-center justify-end gap-3 pt-0.5">
                         ${!isMedia ? `
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5">
                                 <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">💬 Justificación:</span>
-                                <select data-cat-idx="${i}" data-cat-field="justification" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
+                                <select data-cat-idx="${i}" data-cat-field="justification" class="px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
                                     <option value="none" ${getCatJustificationMode(c) === 'none' ? 'selected' : ''}>Sin justificación</option>
                                     <option value="optional" ${getCatJustificationMode(c) === 'optional' ? 'selected' : ''}>Opcional</option>
                                     <option value="required" ${getCatJustificationMode(c) === 'required' ? 'selected' : ''}>Obligatoria</option>
                                 </select>
                             </div>
+                            ${getCatJustificationMode(c) !== 'none' ? `
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Autor:</span>
+                                    <select data-cat-idx="${i}" data-cat-field="justAuthorMode" class="px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                                        <option value="voter" ${!c.justAuthorMode || c.justAuthorMode === 'voter' ? 'selected' : ''}>🎛️ Elige votante</option>
+                                        <option value="named" ${c.justAuthorMode === 'named' ? 'selected' : ''}>👤 Mostrar persona</option>
+                                        <option value="anonymous" ${c.justAuthorMode === 'anonymous' ? 'selected' : ''}>🕵️ Siempre anónima</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">Viñetas:</span>
+                                    <select data-cat-idx="${i}" data-cat-field="justColumns" class="px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-amber-200 cursor-pointer">
+                                        <option value="1" ${Number(c.justColumns) === 1 ? 'selected' : ''}>De a 1</option>
+                                        <option value="2" ${![1, 3, 4].includes(Number(c.justColumns)) ? 'selected' : ''}>A pares (2)</option>
+                                        <option value="3" ${Number(c.justColumns) === 3 ? 'selected' : ''}>De a 3</option>
+                                        <option value="4" ${Number(c.justColumns) === 4 ? 'selected' : ''}>De a 4</option>
+                                    </select>
+                                </div>
+                            ` : ''}
                         ` : ''}
                         <div class="flex items-center gap-2">
                             <span class="text-[11px] uppercase tracking-wider font-bold text-amber-200/80 shrink-0">🥁 Suspense:</span>
@@ -6878,6 +6913,8 @@
                         editorDraft.categories[i][f] = t.type === 'checkbox' ? t.checked : t.value;
                         if (f === 'icon') {
                             editorDraft.categories[i].iconImage = '';
+                            renderEdCats();
+                        } else if (f === 'justification') {
                             renderEdCats();
                         } else if (f === 'type' || f === 'kahootFormat') {
                             if (f === 'type' && t.value === 'kahoot') {
