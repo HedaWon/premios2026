@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.76';
-        const APP_UPDATED_AT = '24/12/2026 15:58';
+        const APP_VERSION = 'v1.77';
+        const APP_UPDATED_AT = '24/12/2026 16:07';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -1119,6 +1119,22 @@
                 Boolean(v.previaCompleted)
             ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
         }
+        function computeSingleVoterUiSig(v) {
+            if (!v) return '';
+            return JSON.stringify([
+                stableEntries(v.answers),
+                stableEntries(v.kahootAnswers).map(([k, val]) => [k, val ? val.optionIdx : null]),
+                Boolean(v.previaCompleted),
+                v.liveClaimSessionId || ''
+            ]);
+        }
+        function computeLocksSig(list) {
+            return JSON.stringify((list || []).map(v => [
+                v.voterName || '',
+                Boolean(v.previaCompleted),
+                Boolean(v.liveClaimSessionId && isLiveClaimActive(v))
+            ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+        }
 
         function loadLocalCache() {
             try {
@@ -1191,12 +1207,20 @@
                 const liveChanged = d.liveState && JSON.stringify(d.liveState) !== JSON.stringify(liveState);
                 if (d.galaConfig) galaConfig = d.galaConfig;
                 let answersChanged = false;
+                let myUiChanged = false;
+                let locksChanged = false;
                 if (Array.isArray(d.allVotes)) {
+                    const myName = voteState.voterName;
+                    const prevMySig = myName ? computeSingleVoterUiSig(allVotes.find(v => v.voterName === myName)) : '';
+                    const prevLocksSig = computeLocksSig(allVotes);
                     allVotes = d.allVotes;
                     processIncomingReactions(d.allVotes);
                     const newSig = computeVotesSig(d.allVotes);
                     answersChanged = newSig !== lastAnswersSig;
                     lastAnswersSig = newSig;
+                    const nextMySig = myName ? computeSingleVoterUiSig(d.allVotes.find(v => v.voterName === myName)) : '';
+                    myUiChanged = Boolean(myName) && prevMySig !== nextMySig;
+                    locksChanged = prevLocksSig !== computeLocksSig(d.allVotes);
                 }
                 if (d.liveState) liveState = d.liveState;
                 if (cfgChanged) buildSlides();
@@ -1209,7 +1233,7 @@
                     } else if (answersChanged && !isLiveVotingSlide) {
                         renderTVStage();
                     }
-                } else if (cfgChanged || liveChanged || answersChanged || voteState.step === 0) {
+                } else if (cfgChanged || liveChanged || (voteState.step === 0 && locksChanged) || myUiChanged) {
                     renderApp();
                 }
             };
@@ -2782,6 +2806,7 @@
             return hasCompletedPrevia(name) || isLiveClaimedByOther(name);
         }
 
+        let lastScrolledLiveKey = '';
         function renderVoterView() {
             const previaCats = getPreviaCategories();
             const totalSteps = previaCats.length + 2; // 0: nombre, 1..N: previas, N+1: sala de espera / en vivo
@@ -2789,6 +2814,16 @@
             const activeLiveCat = liveState.activeCatId
                 ? galaConfig.categories.find(c => c.id === liveState.activeCatId)
                 : null;
+            const liveKey = (voteState.voterName && activeLiveCat && currentMode !== 'previa')
+                ? `${activeLiveCat.id}::${liveState.kahootPhase || ''}`
+                : '';
+            if (liveKey && liveKey !== lastScrolledLiveKey) {
+                lastScrolledLiveKey = liveKey;
+                requestAnimationFrame(() => window.scrollTo(0, 0));
+            } else if (!liveKey && lastScrolledLiveKey) {
+                lastScrolledLiveKey = '';
+                requestAnimationFrame(() => window.scrollTo(0, 0));
+            }
 
             let bodyHTML = '';
 
@@ -3515,6 +3550,7 @@
             voteState.liveJustification = { text: '', anonymous: false };
             const savePromise = saveVoterDoc(voteState.voterName, { [catId]: pick }, extra);
             renderApp();
+            window.scrollTo(0, 0);
             fireConfetti('burst');
             showToast("¡Voto en vivo registrado!");
             await savePromise;
@@ -6251,14 +6287,13 @@
             unsubscribeFns.push(
                 fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
                     let anyVoteDocChanged = false;
-                    let myDocChanged = false;
                     const myName = voteState.voterName;
+                    const prevMySig = myName ? computeSingleVoterUiSig(allVotes.find(v => v.voterName === myName)) : '';
+                    const prevLocksSig = computeLocksSig(allVotes);
 
                     snap.docChanges().forEach(change => {
                         const docId = change.doc.id;
                         if (change.type === 'removed') {
-                            const prev = votesById.get(docId);
-                            if (prev && myName && prev.voterName === myName) myDocChanged = true;
                             if (votesById.delete(docId)) anyVoteDocChanged = true;
                             mediaById.delete(docId);
                             return;
@@ -6269,7 +6304,6 @@
                         } else {
                             anyVoteDocChanged = true;
                             votesById.set(docId, { id: docId, ...data });
-                            if (myName && data && data.voterName === myName) myDocChanged = true;
                         }
                     });
 
@@ -6295,7 +6329,10 @@
                             }
                         }
                     } else if (isVoterMode()) {
-                        if (voteState.step === 0 || myDocChanged) {
+                        const nextMySig = myName ? computeSingleVoterUiSig(list.find(v => v.voterName === myName)) : '';
+                        const myUiChanged = Boolean(myName) && prevMySig !== nextMySig;
+                        const locksChanged = prevLocksSig !== computeLocksSig(list);
+                        if ((voteState.step === 0 && locksChanged) || myUiChanged) {
                             renderApp();
                         }
                     }
