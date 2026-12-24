@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.68';
-        const APP_UPDATED_AT = '24/12/2026 14:39';
+        const APP_VERSION = 'v1.69';
+        const APP_UPDATED_AT = '24/12/2026 14:44';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -1383,19 +1383,27 @@
             }
             return '';
         }
+        let animEffectTimers = [];
+        function clearAnimEffectTimers() {
+            animEffectTimers.forEach(t => clearTimeout(t));
+            animEffectTimers = [];
+            const flash = document.getElementById('flashOverlay');
+            if (flash) flash.style.opacity = '0';
+        }
         function triggerAnimEffects(anim) {
+            clearAnimEffectTimers();
             const a = anim === 'curtain' ? 'curtains-theater' : (anim || 'fade-up');
             if (a === 'fireworks' || a === 'confetti-rain') {
-                setTimeout(() => fireConfetti('burst'), 220);
+                animEffectTimers.push(setTimeout(() => fireConfetti('burst'), 220));
             } else if (a === 'paparazzi' || a === 'lightning-strike') {
                 const flash = document.getElementById('flashOverlay');
                 if (flash) {
                     flash.style.opacity = a === 'lightning-strike' ? '0.65' : '0.45';
-                    setTimeout(() => { flash.style.opacity = '0'; }, 110);
-                    setTimeout(() => {
+                    animEffectTimers.push(setTimeout(() => { flash.style.opacity = '0'; }, 110));
+                    animEffectTimers.push(setTimeout(() => {
                         flash.style.opacity = '0.35';
-                        setTimeout(() => { flash.style.opacity = '0'; }, 120);
-                    }, a === 'lightning-strike' ? 210 : 340);
+                        animEffectTimers.push(setTimeout(() => { flash.style.opacity = '0'; }, 120));
+                    }, a === 'lightning-strike' ? 210 : 340));
                 }
             }
         }
@@ -3392,6 +3400,7 @@
         function renderTVStage(skipAnim = false) {
             const stage = document.getElementById('tvStage');
             if (!stage) return;
+            clearAnimEffectTimers();
             const slide = slides[currentSlide];
 
             const counterEl = document.getElementById('tvCounter');
@@ -3473,12 +3482,14 @@
                 stopKahootReadPhase();
                 const cat = galaConfig.categories[slide.catIdx];
                 stage.innerHTML = `
-                    <div class="text-center w-full max-w-[94vw] xl:max-w-6xl space-y-5 animate-in px-4">
+                    ${skipAnim ? '' : renderAnimProps(cat.animation)}
+                    <div class="relative z-10 text-center w-full max-w-[94vw] xl:max-w-6xl space-y-5 ${skipAnim ? '' : catAnimClass(cat)} px-4">
                         <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
                         <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient leading-tight break-words">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-lg sm:text-2xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
                     </div>
                 `;
+                if (!skipAnim) triggerAnimEffects(cat.animation);
             } else if (slide.type === 'text-showcase') {
                 stopKahootReadPhase();
                 stage.innerHTML = renderTextShowcaseView(slide.catIdx);
@@ -3486,7 +3497,7 @@
                 stopKahootReadPhase();
                 stage.innerHTML = renderKahootLobbyView(slide.catIdx);
             } else if (slide.type === 'kahoot-play') {
-                renderKahootPlayStage(slide.catIdx);
+                renderKahootPlayStage(slide.catIdx, skipAnim);
             } else if (slide.type === 'kahoot-results') {
                 stopKahootReadPhase();
                 stage.innerHTML = renderKahootResultsView(slide.catIdx);
@@ -3723,7 +3734,7 @@
             }
 
             return `
-                <div class="w-full h-full flex flex-col items-center justify-between py-2 ${catAnimClass(cat)}">
+                <div class="w-full h-full flex flex-col items-center justify-between py-2 animate-in">
                     <div class="text-center">
                         <p class="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5 justify-center">${catIconHTML(cat, 18)} ${esc(getCatSection(cat))}</p>
                         <h2 class="font-gala text-2xl sm:text-4xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
@@ -4011,7 +4022,7 @@
             `;
         }
 
-        function renderKahootPlayStage(catIdx) {
+        function renderKahootPlayStage(catIdx, skipAnim = false) {
             const stage = document.getElementById('tvStage');
             const cat = galaConfig.categories[catIdx];
             if (!stage || !cat) return;
@@ -4022,7 +4033,8 @@
                 stopKahootReadPhase();
                 let readLeft = 5;
                 stage.innerHTML = `
-                    <div class="w-full h-full max-w-[92vw] xl:max-w-6xl flex flex-col items-center justify-center overflow-y-auto py-4 gap-6 text-center anim-zoom-in px-4">
+                    ${skipAnim ? '' : renderAnimProps(cat.animation)}
+                    <div class="relative z-10 w-full h-full max-w-[92vw] xl:max-w-6xl flex flex-col items-center justify-center overflow-y-auto py-4 gap-6 text-center ${skipAnim ? '' : catAnimClass(cat)} px-4">
                         <div class="flex justify-center animate-float shrink-0">${catIconHTML(cat, 88)}</div>
                         <h2 class="font-gala text-3xl sm:text-5xl lg:text-6xl font-bold text-gold-gradient leading-tight break-words w-full">${esc(cat.title)}</h2>
                         ${cat.subtitle ? `<p class="text-base sm:text-xl text-slate-300 max-w-4xl mx-auto break-words">${esc(cat.subtitle)}</p>` : ''}
@@ -4034,6 +4046,7 @@
                         </div>
                     </div>
                 `;
+                if (!skipAnim) triggerAnimEffects(cat.animation);
                 playSound('countdown');
                 kahootReadInterval = setInterval(() => {
                     readLeft--;
@@ -4781,7 +4794,13 @@
                 b.classList.toggle('glass-gold', on);
                 b.classList.toggle('glass', !on);
             });
-            const isLive = (cat.mode || 'previa') === 'vivo';
+            const typeBadge = isKahootCat(cat)
+                ? { cls: 'bg-violet-500/25 border border-violet-400/45 text-violet-200', txt: '⚡ Kahoot' }
+                : (isTextCat(cat)
+                    ? { cls: 'bg-emerald-500/25 border border-emerald-400/45 text-emerald-200', txt: '📝 Texto libre' }
+                    : ((isMediaCat(cat) || (cat.mode || 'previa') === 'vivo')
+                        ? { cls: 'bg-rose-500/25 border border-rose-400/45 text-rose-200', txt: '🔴 Votación en Vivo' }
+                        : { cls: 'bg-slate-500/25 border border-white/25 text-slate-200', txt: '📋 Votación Previa' }));
             stage.innerHTML = '';
             requestAnimationFrame(() => {
                 stage.innerHTML = `
@@ -4789,7 +4808,7 @@
                     <div class="relative z-10 text-center w-full max-w-5xl space-y-5 anim-${animPreviewState.anim}">
                         <div class="flex items-center justify-center gap-2 flex-wrap">
                             <span class="px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-widest">${esc(getCatSection(cat, cfg))}</span>
-                            <span class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${isLive ? 'bg-rose-500/25 border border-rose-400/45 text-rose-200' : 'bg-slate-500/25 border border-white/25 text-slate-200'}">${isLive ? '🔴 Votación en Vivo' : '📋 Votación Previa'}</span>
+                            <span class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${typeBadge.cls}">${typeBadge.txt}</span>
                         </div>
                         <div class="flex justify-center animate-float">${catIconHTML(cat, 96)}</div>
                         <h2 class="font-gala text-4xl sm:text-6xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
@@ -5289,40 +5308,38 @@
                             ${secOpts}
                         </select>
                     </div>
-                    ${isText ? `
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">Mostrar al final:</span>
-                            <select data-cat-idx="${i}" data-cat-field="textPlacement" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
-                                <option value="before-podium" ${c.textPlacement !== 'after-podium' ? 'selected' : ''}>Antes de los podios</option>
-                                <option value="after-podium" ${c.textPlacement === 'after-podium' ? 'selected' : ''}>Después de los podios</option>
-                            </select>
-                        </div>
-                    ` : (!isKahoot ? `
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
-                            <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
-                                ${animOpts}
-                            </select>
-                        </div>
-                    ` : `
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Formato:</span>
-                            <select data-cat-idx="${i}" data-cat-field="kahootFormat" class="flex-1 px-2.5 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
-                                <option value="quiz" ${kFormat === 'quiz' ? 'selected' : ''}>2-4 Respuestas</option>
-                                <option value="tf" ${kFormat === 'tf' ? 'selected' : ''}>Verdadero / Falso</option>
-                            </select>
-                            <span class="text-[11px] font-bold text-amber-200 shrink-0">⏱</span>
-                            <input type="number" min="5" max="120" data-cat-idx="${i}" data-cat-field="kahootTime" value="${kTime}" class="w-16 px-2 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs font-bold text-amber-200 text-center" title="Segundos para responder" />
-                            <span class="text-[11px] text-slate-400">s</span>
-                        </div>
-                    `)}
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Animación:</span>
+                        <select data-cat-idx="${i}" data-cat-field="animation" class="w-full px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                            ${animOpts}
+                        </select>
+                    </div>
                 </div>
+                ${isText ? `
+                    <div class="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+                        <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-200/80 shrink-0">Mostrar al final:</span>
+                        <select data-cat-idx="${i}" data-cat-field="textPlacement" class="px-3 py-1.5 rounded-xl bg-black/60 border border-white/15 text-xs font-semibold text-emerald-200 cursor-pointer">
+                            <option value="before-podium" ${c.textPlacement !== 'after-podium' ? 'selected' : ''}>Antes de los podios</option>
+                            <option value="after-podium" ${c.textPlacement === 'after-podium' ? 'selected' : ''}>Después de los podios</option>
+                        </select>
+                    </div>
+                ` : ''}
                 ${isKahoot ? `
                     <div class="p-3 rounded-xl bg-violet-500/10 border border-violet-400/25 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200">Respuestas Kahoot (marca la correcta)</span>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-[11px] uppercase tracking-wider font-bold text-violet-200/80 shrink-0">Formato:</span>
+                                <select data-cat-idx="${i}" data-cat-field="kahootFormat" class="px-2.5 py-1 rounded-lg bg-black/60 border border-white/15 text-xs font-semibold text-violet-200 cursor-pointer">
+                                    <option value="quiz" ${kFormat === 'quiz' ? 'selected' : ''}>2-4 Respuestas</option>
+                                    <option value="tf" ${kFormat === 'tf' ? 'selected' : ''}>Verdadero / Falso</option>
+                                </select>
+                                <span class="text-[11px] font-bold text-amber-200 shrink-0">⏱</span>
+                                <input type="number" min="5" max="120" data-cat-idx="${i}" data-cat-field="kahootTime" value="${kTime}" class="w-16 px-2 py-1 rounded-lg bg-black/40 border border-white/15 text-xs font-bold text-amber-200 text-center" title="Segundos para responder" />
+                                <span class="text-[11px] text-slate-400">s</span>
+                            </div>
                             ${kFormat === 'quiz' && kOpts.length < 4 ? `<button type="button" data-action="kahoot-add-opt" data-idx="${i}" class="px-2.5 py-1 rounded-lg bg-violet-500/30 hover:bg-violet-500/45 text-[11px] font-bold text-violet-100 cursor-pointer">+ Añadir respuesta</button>` : ''}
                         </div>
+                        <div class="text-[11px] uppercase tracking-wider font-bold text-violet-200/75">Respuestas Kahoot (marca la correcta)</div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             ${kOpts.map((optText, oIdx) => {
                                 const kc = KAHOOT_COLORS[oIdx % KAHOOT_COLORS.length];
