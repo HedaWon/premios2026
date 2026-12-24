@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.75';
-        const APP_UPDATED_AT = '24/12/2026 15:34';
+        const APP_VERSION = 'v1.76';
+        const APP_UPDATED_AT = '24/12/2026 15:58';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -1091,12 +1091,20 @@
             return 'landing';
         }
 
+        let saveCacheTimer = null;
         function saveLocalCache() {
             try {
                 localStorage.setItem('galaConfig_' + appId, JSON.stringify(galaConfig));
                 localStorage.setItem('galaVotes_' + appId, JSON.stringify(allVotes));
                 localStorage.setItem('galaLive_' + appId, JSON.stringify(liveState));
             } catch (_) {}
+        }
+        function scheduleSaveLocalCache() {
+            if (saveCacheTimer) clearTimeout(saveCacheTimer);
+            saveCacheTimer = setTimeout(() => {
+                saveCacheTimer = null;
+                saveLocalCache();
+            }, 350);
         }
 
         function stableEntries(obj) {
@@ -1136,22 +1144,40 @@
         }
 
         function updateLiveCountersInPlace() {
+            const connected = allVotes.filter(v => isLiveClaimActive(v)).map(v => v.voterName);
+            const connectedCount = connected.length;
             const connEl = document.getElementById('liveConnectedBadge');
             if (connEl) {
-                const connectedCount = allVotes.filter(v => isLiveClaimActive(v)).length;
                 connEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connectedCount} ${connectedCount === 1 ? 'conectado' : 'conectados'}`;
+            }
+            const kListEl = document.getElementById('kahootConnectedList');
+            if (kListEl) {
+                kListEl.innerHTML = connected.length > 0
+                    ? connected.map(n => `
+                        <span class="glass pl-2 pr-4 py-1.5 rounded-full flex items-center gap-2 text-sm font-bold text-white">
+                            ${avatarHTML(n, 32, getFriendColor(n).main)}
+                            ${esc(n)}
+                        </span>
+                    `).join('')
+                    : `<span class="text-xs text-slate-400 italic">Esperando a que los participantes entren en modo En Vivo...</span>`;
             }
             const votedEl = document.getElementById('liveVotedCountBadge');
             if (votedEl) {
                 const sl = slides[currentSlide];
-                const cat = sl && sl.catIdx !== undefined ? galaConfig.categories[sl.catIdx] : null;
+                const cat = (sl && sl.catIdx !== undefined ? galaConfig.categories[sl.catIdx] : null)
+                    || (liveState.activeCatId ? galaConfig.categories.find(c => c.id === liveState.activeCatId) : null);
                 if (cat) {
-                    if (isKahootCat(cat)) {
-                        const ansCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
-                        votedEl.textContent = `${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}`;
-                    } else {
-                        const vc = getCategoryVotersCount(cat.id);
-                        votedEl.textContent = `${vc} de ${galaConfig.friends.length} han votado`;
+                    const nextText = isKahootCat(cat)
+                        ? (() => {
+                            const ansCount = allVotes.filter(v => v.kahootAnswers && v.kahootAnswers[cat.id]).length;
+                            return `${ansCount} ${ansCount === 1 ? 'respuesta' : 'respuestas'}`;
+                        })()
+                        : `${getCategoryVotersCount(cat.id)} de ${galaConfig.friends.length} han votado`;
+                    if (votedEl.textContent.trim() !== nextText) {
+                        votedEl.textContent = nextText;
+                        votedEl.style.transition = 'transform 180ms ease';
+                        votedEl.style.transform = 'scale(1.12)';
+                        setTimeout(() => { votedEl.style.transform = 'scale(1)'; }, 200);
                     }
                 }
             }
@@ -3184,13 +3210,18 @@
         }
 
         async function saveVoterDoc(voterName, newAnswers, extra = {}) {
+            const now = Date.now();
             let existing = allVotes.find(v => v.voterName === voterName);
             const merged = {
                 ...(existing || {}),
                 voterName,
-                answers: { ...(existing?.answers || {}), ...newAnswers },
+                answers: { ...(existing?.answers || {}), ...(newAnswers || {}) },
                 ...extra,
-                timestamp: Date.now()
+                ...(extra.justifications ? { justifications: { ...(existing?.justifications || {}), ...extra.justifications } } : {}),
+                ...(extra.kahootAnswers ? { kahootAnswers: { ...(existing?.kahootAnswers || {}), ...extra.kahootAnswers } } : {}),
+                ...(extra.textAnswers ? { textAnswers: { ...(existing?.textAnswers || {}), ...extra.textAnswers } } : {}),
+                ...(extra.mediaSubmissions ? { mediaSubmissions: { ...(existing?.mediaSubmissions || {}), ...extra.mediaSubmissions } } : {}),
+                timestamp: now
             };
             delete merged.id;
             allVotes = allVotes.filter(v => v.voterName !== voterName);
@@ -3201,7 +3232,13 @@
                 try {
                     const docId = voterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || crypto.randomUUID();
                     const ref = fb.mod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes', docId);
-                    await fb.mod.setDoc(ref, merged);
+                    const patch = { voterName, timestamp: now, ...extra };
+                    if (newAnswers && Object.keys(newAnswers).length > 0) {
+                        patch.answers = newAnswers;
+                    } else if (!existing || !existing.answers) {
+                        patch.answers = {};
+                    }
+                    await fb.mod.setDoc(ref, patch, { merge: true });
                 } catch (e) { console.warn("Firebase save vote fallback:", e); }
             }
         }
@@ -3453,32 +3490,34 @@
             if (!liveState.activeCatId || !voteState.voterName) return;
             const catId = liveState.activeCatId;
             const existing = getVoterDoc(voteState.voterName);
-            const kahootAnswers = { ...(existing?.kahootAnswers || {}) };
-            if (kahootAnswers[catId]) return; // ya respondió
-            kahootAnswers[catId] = {
+            if (existing?.kahootAnswers && existing.kahootAnswers[catId]) return; // ya respondió
+            const entry = {
                 optionIdx: Number(optionIdx),
                 answeredAt: Date.now(),
                 startedAt: liveState.startedAt || Date.now()
             };
-            await saveVoterDoc(voteState.voterName, {}, { kahootAnswers });
+            const savePromise = saveVoterDoc(voteState.voterName, {}, { kahootAnswers: { [catId]: entry } });
             renderApp();
             showToast("⚡ ¡Respuesta guardada!");
+            await savePromise;
         }
 
         async function submitLiveVote() {
             if (!liveState.activeCatId || !voteState.livePick) return;
-            const existing = getVoterDoc(voteState.voterName);
-            const cleanedJust = { ...(existing?.justifications || {}) };
+            const catId = liveState.activeCatId;
+            const pick = voteState.livePick;
+            const extra = {};
             const lj = voteState.liveJustification;
             if (lj && String(lj.text || '').trim()) {
-                cleanedJust[liveState.activeCatId] = { text: String(lj.text).trim(), anonymous: Boolean(lj.anonymous) };
+                extra.justifications = { [catId]: { text: String(lj.text).trim(), anonymous: Boolean(lj.anonymous) } };
             }
-            await saveVoterDoc(voteState.voterName, { [liveState.activeCatId]: voteState.livePick }, { justifications: cleanedJust });
             voteState.livePick = '';
             voteState.liveJustification = { text: '', anonymous: false };
+            const savePromise = saveVoterDoc(voteState.voterName, { [catId]: pick }, extra);
             renderApp();
             fireConfetti('burst');
             showToast("¡Voto en vivo registrado!");
+            await savePromise;
         }
 
         /* =========================================================
@@ -4119,7 +4158,7 @@
                     <h2 class="font-gala text-3xl sm:text-5xl font-bold text-gold-gradient">${esc(cat.title)}</h2>
                     <div class="glass-gold rounded-3xl p-4 sm:p-5 max-w-3xl mx-auto space-y-3">
                         <div class="flex items-center justify-center gap-3 flex-wrap text-sm font-bold">
-                            <span class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
+                            <span id="liveVotedCountBadge" class="px-3 py-1 rounded-full bg-black/30 text-amber-200">
                                 ${votedCount} de ${galaConfig.friends.length} han votado
                             </span>
                             <span id="liveConnectedBadge" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 inline-flex items-center gap-1.5">
@@ -4254,10 +4293,9 @@
                     <p class="text-base sm:text-xl text-slate-300">¡Preparad los móviles! Pulsa <strong>Siguiente</strong> cuando estéis todos conectados.</p>
                     <div class="glass rounded-3xl p-5 max-w-4xl mx-auto space-y-3">
                         <div class="flex items-center justify-center gap-2 text-sm font-bold text-emerald-300">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span id="liveConnectedBadge">${connected.length} ${connected.length === 1 ? 'conectado' : 'conectados'}</span>
+                            <span id="liveConnectedBadge" class="inline-flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${connected.length} ${connected.length === 1 ? 'conectado' : 'conectados'}</span>
                         </div>
-                        <div class="flex flex-wrap justify-center gap-3">
+                        <div id="kahootConnectedList" class="flex flex-wrap justify-center gap-3">
                             ${connected.length > 0
                                 ? connected.map(n => `
                                     <span class="glass pl-2 pr-4 py-1.5 rounded-full flex items-center gap-2 text-sm font-bold text-white">
@@ -6192,9 +6230,12 @@
             unsubscribeFns.push(
                 fsMod.onSnapshot(fsMod.doc(fb.db, 'artifacts', appId, 'public', 'data', 'gala_live', 'state'), (snap) => {
                     if (snap.exists()) {
-                        liveState = { ...DEFAULT_LIVE_STATE, ...snap.data() };
-                        saveLocalCache();
+                        const nextLive = { ...DEFAULT_LIVE_STATE, ...snap.data() };
+                        const liveActuallyChanged = JSON.stringify(nextLive) !== JSON.stringify(liveState);
+                        liveState = nextLive;
+                        scheduleSaveLocalCache();
                         if (liveState.activeCatId) startLiveTimerTicker(); else stopLiveTimerTicker();
+                        if (!liveActuallyChanged) return;
                         if (currentMode === 'tv' && canUseAdminTools()) {
                             const sl = slides[currentSlide];
                             const isLiveVotingSlide = sl && (sl.type === 'cat-intro' || sl.type === 'media-vote' || sl.type === 'kahoot-play');
@@ -6205,22 +6246,42 @@
                 }, (err) => console.warn("Snapshot live:", err))
             );
 
+            const votesById = new Map();
+            const mediaById = new Map();
             unsubscribeFns.push(
                 fsMod.onSnapshot(fsMod.collection(fb.db, 'artifacts', appId, 'public', 'data', 'gala_votes'), (snap) => {
-                    const list = [];
-                    const nextMediaMap = {};
-                    snap.forEach(d => {
-                        const data = d.data();
+                    let anyVoteDocChanged = false;
+                    let myDocChanged = false;
+                    const myName = voteState.voterName;
+
+                    snap.docChanges().forEach(change => {
+                        const docId = change.doc.id;
+                        if (change.type === 'removed') {
+                            const prev = votesById.get(docId);
+                            if (prev && myName && prev.voterName === myName) myDocChanged = true;
+                            if (votesById.delete(docId)) anyVoteDocChanged = true;
+                            mediaById.delete(docId);
+                            return;
+                        }
+                        const data = change.doc.data();
                         if (data && data.isMediaDoc) {
-                            nextMediaMap[`${data.voterName}::${data.catId}`] = { docId: d.id, ...data };
+                            mediaById.set(docId, { docId, ...data });
                         } else {
-                            list.push({ id: d.id, ...data });
+                            anyVoteDocChanged = true;
+                            votesById.set(docId, { id: docId, ...data });
+                            if (myName && data && data.voterName === myName) myDocChanged = true;
                         }
                     });
+
+                    const nextMediaMap = {};
+                    mediaById.forEach(m => { nextMediaMap[`${m.voterName}::${m.catId}`] = m; });
                     allMediaMap = nextMediaMap;
+
+                    if (!anyVoteDocChanged && allVotes.length > 0) return;
+
+                    const list = Array.from(votesById.values());
                     allVotes = list;
                     processIncomingReactions(list);
-                    saveLocalCache();
                     const newSig = computeVotesSig(list);
                     const answersChanged = newSig !== lastAnswersSig;
                     lastAnswersSig = newSig;
@@ -6229,15 +6290,16 @@
                         updateLiveCountersInPlace();
                         if (answersChanged) {
                             const sl = slides[currentSlide];
-                            if (sl && (sl.type === 'cat-chart' || sl.type === 'cat-justifications' || sl.type === 'kahoot-lobby' || sl.type === 'kahoot-results' || sl.type === 'leaderboard' || sl.type === 'finale' || sl.type === 'finale-standings')) {
+                            if (sl && (sl.type === 'cat-chart' || sl.type === 'cat-justifications' || sl.type === 'kahoot-results' || sl.type === 'leaderboard' || sl.type === 'finale' || sl.type === 'finale-standings')) {
                                 renderTVStage();
                             }
                         }
                     } else if (isVoterMode()) {
-                        if (voteState.step === 0 || answersChanged) {
+                        if (voteState.step === 0 || myDocChanged) {
                             renderApp();
                         }
                     }
+                    scheduleSaveLocalCache();
                 }, (err) => console.warn("Snapshot votes:", err))
             );
         }
