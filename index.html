@@ -887,8 +887,8 @@
         /* =========================================================
            1. CONFIGURACIÓN POR DEFECTO (SOLO CARLA Y JOAN)
            ========================================================= */
-        const APP_VERSION = 'v1.79';
-        const APP_UPDATED_AT = '24/12/2026 16:11';
+        const APP_VERSION = 'v1.80';
+        const APP_UPDATED_AT = '24/12/2026 16:16';
 
         const COLORS = [
             { main: '#F5C542', dark: '#a16207', light: '#fef08a' },
@@ -4291,16 +4291,9 @@
             if (!cat) return '';
             const items = allVotes
                 .filter(v => v.textAnswers && String(v.textAnswers[cat.id] || '').trim())
-                .map(v => ({ voterName: v.voterName, text: String(v.textAnswers[cat.id]).trim() }));
+                .map(v => ({ voterName: v.voterName, text: String(v.textAnswers[cat.id]).trim() }))
+                .sort((a, b) => a.text.length - b.text.length);
             const isOdd = items.length % 2 === 1;
-            if (isOdd && items.length > 1) {
-                let longestIdx = 0;
-                for (let i = 1; i < items.length; i++) {
-                    if (items[i].text.length > items[longestIdx].text.length) longestIdx = i;
-                }
-                const [longest] = items.splice(longestIdx, 1);
-                items.push(longest);
-            }
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
                     <div class="text-center shrink-0 space-y-1.5">
@@ -4499,17 +4492,9 @@
                     anonymous: Boolean(v.justifications[cat.id].anonymous)
                 }));
 
-            // Si son impares, mover la justificación más larga al final a ancho completo
-            let items = [...rawItems];
+            // Ordenar de menor a mayor longitud para emparejar alturas y dejar siempre la más larga al final (a ancho completo si son impares)
+            const items = [...rawItems].sort((a, b) => a.text.length - b.text.length);
             const isOdd = items.length % 2 === 1;
-            if (isOdd && items.length > 1) {
-                let longestIdx = 0;
-                for (let i = 1; i < items.length; i++) {
-                    if (items[i].text.length > items[longestIdx].text.length) longestIdx = i;
-                }
-                const [longest] = items.splice(longestIdx, 1);
-                items.push(longest);
-            }
 
             return `
                 <div class="w-full h-full max-w-[94vw] xl:max-w-7xl flex flex-col py-2 min-h-0 gap-4 animate-in px-2">
